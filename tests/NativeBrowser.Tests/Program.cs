@@ -26,6 +26,18 @@ class Program
             "implicit head and body");
         var noScript = HtmlParser.Parse("<noscript><meta http-equiv='refresh' content='0;url=/retry'></noscript>");
         Check(NativeWebView.InsideNoScript(noScript.Root.FirstDescendant("meta")), "noscript refresh ignored");
+        var gradientDoc = HtmlParser.Parse("<div id='gradient' style='width:100px;height:40px;background:linear-gradient(to right, red, lime 50%, blue)'></div>");
+        StyleEngine.Apply(gradientDoc, new List<CssStylesheet>());
+        using (var root = new NativeRenderer(new RenderContext { Doc = gradientDoc, Form = new FormState() }).Build(500, out int gradientHeight))
+        {
+            Control box = FindControl(root, gradientDoc.GetElementById("gradient"));
+            Check(box != null, "gradient box");
+            using (var bitmap = new Bitmap(box.Width, box.Height))
+            {
+                box.DrawToBitmap(bitmap, box.ClientRectangle);
+                Check(bitmap.GetPixel(5, 20).R > bitmap.GetPixel(5, 20).B && bitmap.GetPixel(95, 20).B > bitmap.GetPixel(95, 20).R, "gradient direction");
+            }
+        }
         var layoutDoc = HtmlParser.Parse("<div id='parent' style='position:relative;width:200px;height:100px'><div id='child' style='position:absolute;left:12px;top:9px;width:30px;height:20px'></div></div>");
         StyleEngine.Apply(layoutDoc, new List<CssStylesheet>());
         var layout = new NativeRenderer(new RenderContext { Doc = layoutDoc, Form = new FormState() });

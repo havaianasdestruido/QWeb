@@ -13,6 +13,7 @@ namespace NativeBrowser.Controls
         public Color[] BorderColors = new Color[4];
         public string[] BorderStyles = { "none", "none", "none", "none" };
         public int Radius;
+        internal LinearGradient Gradient;
 
         public BoxPanel()
         {
@@ -44,6 +45,12 @@ namespace NativeBrowser.Controls
                     if (old != null) old.Dispose();
                 }
             }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            if (Gradient != null) Gradient.Paint(e.Graphics, ClientRectangle);
         }
 
         protected override void OnPaint(PaintEventArgs e)

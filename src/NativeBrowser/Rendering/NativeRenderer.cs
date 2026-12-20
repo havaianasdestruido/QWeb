@@ -409,6 +409,7 @@ namespace NativeBrowser.Rendering
             string bi = S(e, "background-image");
             if (bi != null)
             {
+                p.Gradient = LinearGradient.Parse(bi);
                 string u = Unurl(bi);
                 Uri uri;
                 if (u != null && TryResolve(u, out uri))
@@ -433,7 +434,7 @@ namespace NativeBrowser.Rendering
             if (S(e, "position") == "relative" || S(e, "position") == "absolute" || S(e, "position") == "fixed") return true;
             if (HasBorder(b) || BgOf(e).HasValue) return true;
             string bi = S(e, "background-image");
-            if (bi != null && bi.StartsWith("url(", StringComparison.OrdinalIgnoreCase)) return true;
+            if (bi != null && (bi.StartsWith("url(", StringComparison.OrdinalIgnoreCase) || LinearGradient.Parse(bi) != null)) return true;
             float r;
             if (TryLen(S(e, "border-radius"), e, -1, out r) && r > 0) return true;
             string ov = S(e, "overflow");

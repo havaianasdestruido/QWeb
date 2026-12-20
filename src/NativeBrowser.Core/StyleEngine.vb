@@ -552,11 +552,6 @@ Namespace NativeBrowser.Core
             st("border-" & side & "-color") = If(c, "currentcolor")
         End Sub
 
-        Private Shared Function GradientColor(v As String) As String
-            Dim m As Match = Regex.Match(v, "(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))")
-            Return If(m.Success, m.Value, Nothing)
-        End Function
-
         Private Shared Sub SetProp(st As Dictionary(Of String, String), name As String, value As String, parent As Dictionary(Of String, String))
             name = name.ToLowerInvariant()
             value = value.Trim()
@@ -587,13 +582,13 @@ Namespace NativeBrowser.Core
                 Case "border-radius"
                     st("border-radius") = CssParser.SplitWhitespace(value)(0)
                 Case "background"
-                    Dim bgc As String = Nothing, bgi As String = "none", rep As String = "repeat", grad As String = Nothing
+                    Dim bgc As String = Nothing, bgi As String = "none", rep As String = "repeat"
                     For Each tk As String In CssParser.SplitWhitespace(value)
                         Dim t As String = tk.ToLowerInvariant()
                         If t.StartsWith("url(", StringComparison.Ordinal) Then
                             bgi = tk
                         ElseIf t.Contains("gradient(") Then
-                            grad = GradientColor(tk)
+                            bgi = tk
                         ElseIf t = "no-repeat" OrElse t = "repeat-x" OrElse t = "repeat-y" OrElse t = "repeat" Then
                             rep = t
                         ElseIf t = "cover" OrElse t = "contain" Then
@@ -602,11 +597,11 @@ Namespace NativeBrowser.Core
                             bgc = tk
                         End If
                     Next
-                    st("background-color") = If(bgc, If(grad, "transparent"))
+                    st("background-color") = If(bgc, "transparent")
                     st("background-image") = bgi
                     st("background-repeat") = rep
                 Case "background-image"
-                    st(name) = If(lv.Contains("gradient("), "none", value)
+                    st(name) = value
                 Case "font"
                     Dim fstyle As String = "normal", fweight As String = "normal"
                     Dim toks As List(Of String) = CssParser.SplitWhitespace(value)
