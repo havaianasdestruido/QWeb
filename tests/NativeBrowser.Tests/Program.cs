@@ -19,8 +19,10 @@ class Program
     [STAThread]
     static void Main(string[] args)
     {
-        if (Array.IndexOf(args, "--render") >= 0) { RenderSite(false); return; }
-        if (Array.IndexOf(args, "--search") >= 0) { RenderSite(true); return; }
+        int siteIndex = Array.IndexOf(args, "--site");
+        if (siteIndex >= 0 && siteIndex + 1 < args.Length) { RenderSite(args[siteIndex + 1]); return; }
+        if (Array.IndexOf(args, "--render") >= 0) { RenderSite("https://havaianasdestruido.github.io/"); return; }
+        if (Array.IndexOf(args, "--search") >= 0) { RenderSite("test"); return; }
         Check(NativeWebView.ResolveInput("test").AbsoluteUri == "https://www.google.com/search?q=test", "Google search URL");
         float responsive = 0, minimum = 0, invalid = 0;
         Check(CssValues.TryLength("clamp(100px, calc(50% - 2 * 10px), 400px)", 16, 600, ref responsive) && Math.Abs(responsive - 280) < 0.01f, "nested CSS math");
@@ -164,7 +166,7 @@ class Program
         foreach (Control child in root.Controls) CollectLabels(child, labels);
     }
 
-    static void RenderSite(bool search)
+    static void RenderSite(string address)
     {
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
@@ -191,7 +193,7 @@ class Program
                 };
                 settle.Start();
             };
-            form.Shown += (s, e) => { timeout.Start(); view.Navigate(search ? "test" : "https://havaianasdestruido.github.io/"); };
+            form.Shown += (s, e) => { timeout.Start(); view.Navigate(address); };
             Application.Run(form);
         }
     }
