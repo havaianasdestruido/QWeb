@@ -129,6 +129,7 @@ namespace NativeBrowser.Browsing
                     int childId;
                     if (el == null || !int.TryParse(a, out childId) || childId < 0 || childId >= nodes.Count) break;
                     DomNode childNode = nodes[childId];
+                    if (b == a) break;
                     for (DomElement p = el; p != null; p = p.Parent) if (p == childNode) return "false";
                     if (childNode is DomElement fragment && fragment.TagName == "#document-fragment")
                     {

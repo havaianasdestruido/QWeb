@@ -106,6 +106,7 @@ class Program
             Check(doc.Body.FirstDescendant("i")?.HasClass("new") == true && doc.Body.FirstDescendant("b") != null, "fragment insertion and tokens");
             runtime.Execute("if (frag.childNodes.length !== 0) throw Error('fragment not drained'); two.replaceWith(document.createTextNode('replacement'));");
             Check(doc.Body.FirstDescendant("b") == null, "node replacement");
+            runtime.Execute("let next = one.nextSibling; document.body.insertBefore(one, one); if (one.nextSibling !== next) throw Error('self insertion moved node');");
             Check(changes > 0, "mutation notification");
             runtime.Execute("document.title = new URL('/path?q=test', 'https://example.com/').hostname + ':' + new URLSearchParams({q:'a b'}).toString();");
             Check(doc.Title == "example.com:q=a+b", "URL polyfills");

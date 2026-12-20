@@ -31,7 +31,7 @@ namespace NativeBrowser.Controls
                 if (tokens.Count > 1)
                 {
                     string p = tokens[1];
-                    if (!p.EndsWith("%") || !float.TryParse(p.Substring(0, p.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out position)) return null;
+                    if (!p.EndsWith("%") || !float.TryParse(p.Substring(0, p.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out position) || float.IsInfinity(position) || float.IsNaN(position)) return null;
                     position /= 100;
                 }
                 gradient.colors.Add(color.Value);
@@ -53,7 +53,7 @@ namespace NativeBrowser.Controls
                 return true;
             }
             float degrees;
-            if (value.EndsWith("deg") && float.TryParse(value.Substring(0, value.Length - 3), NumberStyles.Float, CultureInfo.InvariantCulture, out degrees))
+            if (value.EndsWith("deg") && float.TryParse(value.Substring(0, value.Length - 3), NumberStyles.Float, CultureInfo.InvariantCulture, out degrees) && !float.IsInfinity(degrees) && !float.IsNaN(degrees))
             { angle = degrees; return true; }
             return false;
         }
