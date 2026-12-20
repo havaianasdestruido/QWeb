@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- VB.NET class library: DOM, HTML parser, CSS parser, cascade/style engine. No UI code here. -->
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <RootNamespace>NativeBrowser.Core</RootNamespace>
+    <AssemblyName>NativeBrowser.Core</AssemblyName>
+    <OptionStrict>Off</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <OptionExplicit>On</OptionExplicit>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+</Project>

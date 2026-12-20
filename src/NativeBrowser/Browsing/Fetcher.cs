@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace NativeBrowser.Browsing
+{
+    public sealed class NavRequest
+    {
+        public Uri Uri;
+        public string Method = "GET";
+        public byte[] Body;
+        public string ContentType;
+        public Uri Referrer;
+    }
+
+    public sealed class FetchResult
+    {
+        public Uri FinalUri;
+        public byte[] Data;
+        public string MediaType = "";
+        public string Charset;
+        public int Status = 200;
+    }
+
+    /// <summary>Loads http(s), file, data and about: resources.</summary>
+    public static class Fetcher
+    {
+        public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko";
+        static readonly CookieContainer Cookies = new CookieContainer();
+        const int MaxBytes = 40 * 1024 * 1024;
+
+        static Fetcher()
+        {
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
+            catch (NotSupportedException) { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; }
+            ServicePointManager.DefaultConnectionLimit = 24;
+            ServicePointManager.Expect100Continue = false;
+        }
+
+        public static Task<FetchResult> FetchAsync(NavRequest req, CancellationToken ct)
+        {
+            return Task.Run(() => Fetch(req, ct), ct);
+        }
+
+        static FetchResult Html(Uri uri, string html)
+        {
+            return new FetchResult { FinalUri = uri, Data = Encoding.UTF8.GetBytes(html), MediaType = "text/html", Charset = "utf-8" };
+        }
+
+        public static FetchResult Fetch(NavRequest req, CancellationToken ct)
+        {
+            Uri uri = req.Uri;
+            switch (uri.Scheme)
+            {
+                case "about":
+                    return AboutResource(uri);
+                case "file":
+                    return FetchFile(uri);
+                case "data":
+                    return FetchData(uri);
+                case "http":
+                case "https":
+                    return FetchHttp(req, ct);
+                default:
+                    throw new NotSupportedException("The '" + uri.Scheme + ":' protocol is not supported.");
+            }
+        }
+
+        static FetchResult AboutResource(Uri uri)
+        {
+            string key = uri.AbsoluteUri;
+            if (key.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            {
+                using (var bmp = new Bitmap(96, 48))
+                using (var g = Graphics.FromImage(bmp))
+                using (var ms = new MemoryStream())
+                {
+                    using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 96, 48), Color.FromArgb(255, 160, 40), Color.FromArgb(40, 120, 220), 0f)) g.FillRectangle(b, 0, 0, 96, 48);
+                    using (var f = new Font("Segoe UI", 12f, FontStyle.Bold)) g.DrawString("PNG", f, Brushes.White, 30, 12);
+                    bmp.Save(ms, ImageFormat.Png);
+                    return new FetchResult { FinalUri = uri, Data = ms.ToArray(), MediaType = "image/png" };
+                }
+            }
+            return Html(uri, BuiltInPages.Get(key));
+        }
+
+        static string MimeFor(string path)
+        {
+            switch (Path.GetExtension(path).ToLowerInvariant())
+            {
+                case ".htm": case ".html": case ".xhtml": return "text/html";
+                case ".txt": case ".log": case ".md": case ".cs": case ".vb": case ".json": case ".xml": case ".js": case ".css": return "text/plain";
+                case ".png": return "image/png";
+                case ".jpg": case ".jpeg": return "image/jpeg";
+                case ".gif": return "image/gif";
+                case ".bmp": return "image/bmp";
+                case ".ico": return "image/x-icon";
+                default: return "application/octet-stream";
+            }
+        }
+
+        static FetchResult FetchFile(Uri uri)
+        {
+            string path = uri.LocalPath;
+            if (Directory.Exists(path))
+            {
+                var sb = new StringBuilder("<html><head><title>" + WebUtility.HtmlEncode(path) + "</title></head><body style='font-family:Segoe UI,Arial'><h2>" + WebUtility.HtmlEncode(path) + "</h2><ul>");
+                var parent = Directory.GetParent(path);
+                if (parent != null) sb.Append("<li><a href='" + new Uri(parent.FullName).AbsoluteUri + "'>[..]</a></li>");
+                foreach (string d in Directory.GetDirectories(path)) sb.Append("<li><a href='" + new Uri(d).AbsoluteUri + "'>[" + WebUtility.HtmlEncode(Path.GetFileName(d)) + "]</a></li>");
+                foreach (string f in Directory.GetFiles(path)) sb.Append("<li><a href='" + new Uri(f).AbsoluteUri + "'>" + WebUtility.HtmlEncode(Path.GetFileName(f)) + "</a></li>");
+                sb.Append("</ul></body></html>");
+                return Html(uri, sb.ToString());
+            }
+            return new FetchResult { FinalUri = uri, Data = File.ReadAllBytes(path), MediaType = MimeFor(path) };
+        }
+
+        static FetchResult FetchData(Uri uri)
+        {
+            string s = uri.OriginalString.Substring(5);
+            int comma = s.IndexOf(',');
+            if (comma < 0) throw new FormatException("Invalid data: URI");
+            string meta = s.Substring(0, comma), body = s.Substring(comma + 1);
+            bool b64 = meta.EndsWith(";base64", StringComparison.OrdinalIgnoreCase);
+            string mt = (b64 ? meta.Substring(0, meta.Length - 7) : meta).Split(';')[0].Trim().ToLowerInvariant();
+            byte[] data = b64 ? Convert.FromBase64String(Uri.UnescapeDataString(body)) : Encoding.UTF8.GetBytes(Uri.UnescapeDataString(body));
+            return new FetchResult { FinalUri = uri, Data = data, MediaType = mt.Length == 0 ? "text/plain" : mt };
+        }
+
+        static FetchResult FetchHttp(NavRequest req, CancellationToken ct)
+        {
+            var wr = (HttpWebRequest)WebRequest.Create(req.Uri);
+            wr.Method = req.Method;
+            wr.UserAgent = UserAgent;
+            wr.CookieContainer = Cookies;
+            wr.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            wr.AllowAutoRedirect = true;
+            wr.MaximumAutomaticRedirections = 12;
+            wr.Timeout = 30000;
+            wr.ReadWriteTimeout = 30000;
+            wr.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8";
+            wr.Headers[HttpRequestHeader.AcceptLanguage] = CultureInfo.CurrentUICulture.Name + ",en;q=0.6";
+            if (req.Referrer != null) { try { wr.Referer = req.Referrer.AbsoluteUri; } catch (Exception) { } }
+            if (req.Body != null)
+            {
+                wr.ContentType = req.ContentType ?? "application/x-www-form-urlencoded";
+                wr.ContentLength = req.Body.Length;
+                using (Stream s = wr.GetRequestStream()) s.Write(req.Body, 0, req.Body.Length);
+            }
+            using (ct.Register(() => wr.Abort()))
+            {
+                HttpWebResponse resp;
+                try { resp = (HttpWebResponse)wr.GetResponse(); }
+                catch (WebException ex) when (ex.Response is HttpWebResponse)
+                {
+                    resp = (HttpWebResponse)ex.Response;
+                }
+                catch (WebException)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    throw;
+                }
+                using (resp)
+                using (Stream rs = resp.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    var buf = new byte[16384];
+                    int n;
+                    while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        ms.Write(buf, 0, n);
+                        if (ms.Length > MaxBytes) break;
+                    }
+                    ct.ThrowIfCancellationRequested();
+                    string ctype = resp.ContentType ?? "";
+                    var res = new FetchResult
+                    {
+                        FinalUri = resp.ResponseUri,
+                        Data = ms.ToArray(),
+                        Status = (int)resp.StatusCode,
+                        MediaType = ctype.Split(';')[0].Trim().ToLowerInvariant()
+                    };
+                    Match m = Regex.Match(ctype, @"charset\s*=\s*[""']?([\w\-]+)", RegexOptions.IgnoreCase);
+                    if (m.Success) res.Charset = m.Groups[1].Value;
+                    return res;
+                }
+            }
+        }
+
+        /// <summary>Decodes bytes using BOM, HTTP charset, meta charset, then UTF-8 / Windows-1252.</summary>
+        public static string Decode(byte[] data, string charset)
+        {
+            if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) return Encoding.UTF8.GetString(data, 3, data.Length - 3);
+            if (data.Length >= 2 && data[0] == 0xFF && data[1] == 0xFE) return Encoding.Unicode.GetString(data, 2, data.Length - 2);
+            if (data.Length >= 2 && data[0] == 0xFE && data[1] == 0xFF) return Encoding.BigEndianUnicode.GetString(data, 2, data.Length - 2);
+            if (charset == null)
+            {
+                string head = Encoding.GetEncoding(28591).GetString(data, 0, Math.Min(data.Length, 2048));
+                Match m = Regex.Match(head, @"<meta[^>]+charset\s*=\s*[""']?([\w\-]+)", RegexOptions.IgnoreCase);
+                if (m.Success) charset = m.Groups[1].Value;
+            }
+            if (charset != null)
+            {
+                try { return Encoding.GetEncoding(charset).GetString(data); } catch (ArgumentException) { }
+            }
+            try { return new UTF8Encoding(false, true).GetString(data); }
+            catch (DecoderFallbackException) { return Encoding.GetEncoding(1252).GetString(data); }
+        }
+    }
+}
