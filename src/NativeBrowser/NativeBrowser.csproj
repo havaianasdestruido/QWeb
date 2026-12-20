@@ -7,7 +7,7 @@
     <RootNamespace>NativeBrowser</RootNamespace>
     <AssemblyName>NativeBrowser</AssemblyName>
     <LangVersion>7.3</LangVersion>
-    <UseWindowsForms>false</UseWindowsForms>
+    <UseWindowsForms>true</UseWindowsForms>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <Deterministic>true</Deterministic>
     <Platforms>AnyCPU;ARM64;x64;x86</Platforms>

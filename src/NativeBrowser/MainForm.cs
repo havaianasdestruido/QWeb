@@ -19,10 +19,23 @@ namespace NativeBrowser
         readonly RoundNavButton fwd = new RoundNavButton { IsBack = false };
         readonly AddressBox addr = new AddressBox();
         readonly TabStrip tabs = new TabStrip();
+        readonly BrowserRibbon ribbon = new BrowserRibbon();
+        FlowLayoutPanel favoriteCommands;
         readonly IconButton homeBtn = new IconButton { Glyph = Glyph.Home };
         readonly IconButton favBtn = new IconButton { Glyph = Glyph.Star };
         readonly IconButton toolsBtn = new IconButton { Glyph = Glyph.Gear };
-        readonly Panel top = new Panel { Height = 44, Dock = DockStyle.Top };
+        readonly Panel top = new Panel { Height = 42, Dock = DockStyle.Top };
+        readonly Panel tabRow = new Panel { Height = 32, Dock = DockStyle.Top, BackColor = BrowserRibbon.Navy };
+        readonly Button menuBtn = CaptionButton("NativeBrowser");
+        readonly Button refreshBtn = CaptionButton("↻");
+        readonly Button minimizeBtn = CaptionButton("—");
+        readonly Button maximizeBtn = CaptionButton("□");
+        readonly Button closeBtn = CaptionButton("×");
+        readonly Label dragArea = new Label { BackColor = Color.Transparent };
+        readonly ToolTip captionTips = new ToolTip();
+        readonly ContextMenuStrip favoritesMenu = new ContextMenuStrip();
+        readonly ContextMenuStrip toolsMenu = new ContextMenuStrip();
+        readonly ContextMenuStrip browserMenu = new ContextMenuStrip();
         readonly FlowLayoutPanel favBar = new FlowLayoutPanel { Height = 26, Dock = DockStyle.Top, WrapContents = false, Padding = new Padding(4, 1, 4, 0) };
         readonly Panel host = new Panel { Dock = DockStyle.Fill };
         readonly StatusStrip status = new StatusStrip { SizingGrip = false };
@@ -33,12 +46,26 @@ namespace NativeBrowser
         static readonly string FavFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser", "favorites.txt");
 
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
+
+        static Button CaptionButton(string text)
+        {
+            var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, ForeColor = Color.White,
+                BackColor = BrowserRibbon.Navy, TabStop = true, Margin = Padding.Empty };
+            b.FlatAppearance.BorderSize = 0;
+            b.FlatAppearance.MouseOverBackColor = Color.FromArgb(65, 108, 162);
+            return b;
+        }
 
         NativeWebView Current { get { int i = tabs.SelectedIndex; return i >= 0 && i < views.Count ? views[i] : null; } }
 
         public MainForm(string[] args)
         {
             Text = "NativeBrowser";
+            FormBorderStyle = FormBorderStyle.None;
+            Padding = new Padding(5);
+            BackColor = BrowserRibbon.Navy;
             Size = new Size(1100, 760);
             MinimumSize = new Size(640, 400);
             StartPosition = FormStartPosition.CenterScreen;
@@ -47,16 +74,37 @@ namespace NativeBrowser
 
             top.Paint += (s, e) =>
             {
-                using (var b = new LinearGradientBrush(top.ClientRectangle, Color.FromArgb(244, 248, 253), Color.FromArgb(212, 225, 243), 90f)) e.Graphics.FillRectangle(b, top.ClientRectangle);
+                using (var b = new LinearGradientBrush(top.ClientRectangle, Color.FromArgb(74, 116, 170), BrowserRibbon.Navy, 90f)) e.Graphics.FillRectangle(b, top.ClientRectangle);
             };
-            top.Controls.AddRange(new Control[] { back, fwd, addr, tabs, homeBtn, favBtn, toolsBtn });
-            favBar.BackColor = Color.FromArgb(246, 249, 253);
+            top.Controls.AddRange(new Control[] { back, fwd, addr, homeBtn, favBtn, toolsBtn, menuBtn, refreshBtn, minimizeBtn, maximizeBtn, closeBtn, dragArea });
+            tabs.Dock = DockStyle.Fill;
+            tabs.BackColor = BrowserRibbon.Navy;
+            tabRow.Controls.Add(tabs);
+            top.MouseDown += CaptionMouseDown;
+            dragArea.MouseDown += CaptionMouseDown;
+            dragArea.DoubleClick += (s, e) => ToggleMaximize();
+            menuBtn.Click += (s, e) => ShowBrowserMenu();
+            refreshBtn.AccessibleName = "Refresh or stop";
+            captionTips.SetToolTip(refreshBtn, "Refresh (F5)");
+            captionTips.SetToolTip(homeBtn, "Home");
+            captionTips.SetToolTip(favBtn, "Favorites");
+            captionTips.SetToolTip(toolsBtn, "Settings");
+            refreshBtn.Click += (s, e) => { var v = Current; if (v != null) { if (v.IsLoading) v.Stop(); else v.Refresh(); } };
+            minimizeBtn.AccessibleName = "Minimize";
+            maximizeBtn.AccessibleName = "Maximize or restore";
+            closeBtn.AccessibleName = "Close window";
+            minimizeBtn.Click += (s, e) => WindowState = FormWindowState.Minimized;
+            maximizeBtn.Click += (s, e) => ToggleMaximize();
+            closeBtn.Click += (s, e) => Close();
+            favBar.BackColor = BrowserRibbon.Navy;
             status.BackColor = Color.FromArgb(240, 244, 250);
             zoomBtn.DropDownItems.AddRange(new[] { 50, 75, 100, 125, 150, 200, 300 }.Select(p => (ToolStripItem)new ToolStripMenuItem(p + "%", null, (s, e) => { if (Current != null) Current.ZoomFactor = p / 100f; })).ToArray());
             status.Items.AddRange(new ToolStripItem[] { statusText, zoomBtn });
 
             Controls.Add(host);
+            Controls.Add(ribbon);
             Controls.Add(favBar);
+            Controls.Add(tabRow);
             Controls.Add(top);
             Controls.Add(status);
             top.Resize += (s, e) => LayoutTop();
@@ -74,10 +122,13 @@ namespace NativeBrowser
             tabs.CloseRequested += (s, i) => CloseTab(i);
 
             LoadFavorites();
+            BuildRibbon();
             BuildFavBar();
+            ribbon.Visible = false;
+            favBar.Visible = false;
             LayoutTop();
             Application.AddMessageFilter(this);
-            FormClosed += (s, e) => Application.RemoveMessageFilter(this);
+            FormClosed += (s, e) => { Application.RemoveMessageFilter(this); captionTips.Dispose(); };
 
             if (args.Length == 0) NewTab(Home);
             else foreach (string a in args) NewTab(a);
@@ -88,18 +139,60 @@ namespace NativeBrowser
         void LayoutTop()
         {
             int w = top.ClientSize.Width;
-            int centerY = top.ClientSize.Height / 2;
-            back.Location = new Point(6, centerY - back.Height / 2);
-            fwd.Location = new Point(38, centerY - fwd.Height / 2);
-            int right = 3 * 28 + 8;
-            int addrLeft = 74;
-            int avail = Math.Max(300, w - addrLeft - right - 8);
-            int addrW = Math.Max(160, (int)(avail * 0.46));
-            addr.SetBounds(addrLeft, centerY - 14, addrW, 28);
-            tabs.SetBounds(addr.Right + 8, 12, Math.Max(80, w - addr.Right - 8 - right), 32);
-            homeBtn.Location = new Point(w - right + 2, centerY - homeBtn.Height / 2);
-            favBtn.Location = new Point(w - right + 30, centerY - favBtn.Height / 2);
-            toolsBtn.Location = new Point(w - right + 58, centerY - toolsBtn.Height / 2);
+            menuBtn.SetBounds(3, 5, 105, 32);
+            back.Location = new Point(112, 6);
+            fwd.Location = new Point(143, 6);
+            refreshBtn.SetBounds(175, 6, 30, 30);
+            homeBtn.Location = new Point(208, 8);
+            int right = w - 102;
+            minimizeBtn.SetBounds(right, 4, 32, 32);
+            maximizeBtn.SetBounds(right + 33, 4, 32, 32);
+            closeBtn.SetBounds(right + 66, 4, 34, 32);
+            toolsBtn.Location = new Point(right - 29, 8);
+            favBtn.Location = new Point(right - 57, 8);
+            int available = Math.Max(100, right - 62 - 240);
+            int addressWidth = Math.Min(480, Math.Max(100, (int)(available * 0.72)));
+            addr.SetBounds(240, 7, addressWidth, 28);
+            dragArea.SetBounds(addr.Right + 4, 0, Math.Max(0, right - 60 - addr.Right - 4), 42);
+            dragArea.ForeColor = Color.White;
+            dragArea.TextAlign = ContentAlignment.MiddleCenter;
+            dragArea.AutoEllipsis = true;
+        }
+
+        void CaptionMouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            if (e.Clicks == 2) { ToggleMaximize(); return; }
+            ReleaseCapture();
+            SendMessage(Handle, 0x00A1, new IntPtr(2), IntPtr.Zero);
+        }
+
+        void ToggleMaximize()
+        {
+            if (WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
+            else
+            {
+                MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
+                WindowState = FormWindowState.Maximized;
+            }
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            Padding = WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
+            maximizeBtn.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != 0x0084 || WindowState != FormWindowState.Normal || m.Result != IntPtr.Zero && m.Result.ToInt32() != 1) return;
+            Point p = PointToClient(Cursor.Position);
+            bool left = p.X < 5, right = p.X >= ClientSize.Width - 5;
+            bool up = p.Y < 5, down = p.Y >= ClientSize.Height - 5;
+            int hit = up && left ? 13 : up && right ? 14 : down && left ? 16 : down && right ? 17 : left ? 10 : right ? 11 : up ? 12 : down ? 15 : 0;
+            if (hit != 0) m.Result = new IntPtr(hit);
         }
 
         // ------------------------------------------------------------------ tabs
@@ -150,8 +243,11 @@ namespace NativeBrowser
             fwd.Enabled = v.CanGoForward;
             addr.Url = v.Url != null ? v.Url.OriginalString : "";
             addr.Loading = v.IsLoading;
+            refreshBtn.Text = v.IsLoading ? "×" : "↻";
+            captionTips.SetToolTip(refreshBtn, v.IsLoading ? "Stop loading" : "Refresh (F5)");
             addr.Favicon = v.Favicon;
             Text = (string.IsNullOrEmpty(v.DocumentTitle) ? "New tab" : v.DocumentTitle) + " - NativeBrowser";
+            dragArea.Text = v.DocumentTitle ?? "New tab";
             zoomBtn.Text = (int)Math.Round(v.ZoomFactor * 100) + "%";
             if (!v.IsLoading) statusText.Text = "Done";
             tabs.Invalidate();
@@ -195,12 +291,59 @@ namespace NativeBrowser
             foreach (string[] f in favorites.Take(12))
             {
                 string url = f[1];
-                var b = new Button { Text = f[0], FlatStyle = FlatStyle.Flat, AutoSize = true, Height = 22, Margin = new Padding(1, 1, 1, 0), BackColor = Color.Transparent, UseVisualStyleBackColor = false };
+                var b = new Button { Text = f[0], FlatStyle = FlatStyle.Flat, AutoSize = true, Height = 22, Margin = new Padding(1, 1, 1, 0), BackColor = Color.Transparent, ForeColor = Color.White, UseVisualStyleBackColor = false };
                 b.FlatAppearance.BorderSize = 0;
-                b.FlatAppearance.MouseOverBackColor = Color.FromArgb(220, 232, 248);
+                b.FlatAppearance.MouseOverBackColor = Color.FromArgb(60, 100, 153);
                 b.Click += (s, e) => Open(url);
                 favBar.Controls.Add(b);
             }
+            RefreshRibbonFavorites();
+        }
+
+        void BuildRibbon()
+        {
+            ribbon.ApplicationButton.DropDownItems.Add("New tab", null, (s, e) => NewTab(Home));
+            ribbon.ApplicationButton.DropDownItems.Add("Settings", null, (s, e) => ShowTools());
+            ribbon.ApplicationButton.DropDownItems.Add(new ToolStripSeparator());
+            ribbon.ApplicationButton.DropDownItems.Add("About", null, (s, e) => ShowAbout());
+            ribbon.ApplicationButton.DropDownItems.Add(ribbon.CustomizeQuickAccess);
+            ribbon.QuickCommand("New tab", () => NewTab(Home));
+            ribbon.QuickCommand("Refresh", () => Current?.Refresh());
+            ribbon.QuickCommand("Add favorite", AddFavorite);
+            var navigation = BrowserRibbon.Group(ribbon.Home, "Navigation");
+            BrowserRibbon.Command(navigation, "Back", () => Current?.GoBack());
+            BrowserRibbon.Command(navigation, "Forward", () => Current?.GoForward());
+            BrowserRibbon.Command(navigation, "Refresh", () => Current?.Refresh());
+            BrowserRibbon.Command(navigation, "Home", () => Open(Home));
+            var tabsGroup = BrowserRibbon.Group(ribbon.Home, "Tabs");
+            BrowserRibbon.Command(tabsGroup, "New tab", () => NewTab(Home));
+            BrowserRibbon.Command(tabsGroup, "Close tab", () => CloseTab(tabs.SelectedIndex));
+            var favoritesGroup = BrowserRibbon.Group(ribbon.Favorites, "Manage");
+            BrowserRibbon.Command(favoritesGroup, "Add favorite", AddFavorite);
+            favoriteCommands = BrowserRibbon.Group(ribbon.Favorites, "Saved pages");
+            var zoom = BrowserRibbon.Group(ribbon.Settings, "Zoom");
+            BrowserRibbon.Command(zoom, "Zoom in", () => Zoom(0.1f));
+            BrowserRibbon.Command(zoom, "Zoom out", () => Zoom(-0.1f));
+            BrowserRibbon.Command(zoom, "Reset", () => { if (Current != null) Current.ZoomFactor = 1f; });
+            var page = BrowserRibbon.Group(ribbon.Settings, "Page");
+            BrowserRibbon.Command(page, "View source", ViewSource);
+            BrowserRibbon.Command(page, "About", ShowAbout);
+        }
+
+        void RefreshRibbonFavorites()
+        {
+            if (favoriteCommands == null) return;
+            foreach (Control c in favoriteCommands.Controls.Cast<Control>().ToArray()) c.Dispose();
+            foreach (string[] f in favorites)
+            {
+                string url = f[1];
+                BrowserRibbon.Command(favoriteCommands, f[0], () => Open(url));
+            }
+        }
+
+        void ShowAbout()
+        {
+            MessageBox.Show(this, "NativeBrowser\r\nEvery DOM element is rendered as a real Win32 control.\r\nHTML/CSS engine: VB.NET. Shell + renderer: C#.\r\nNo JavaScript engine.", "About");
         }
 
         void AddFavorite()
@@ -214,31 +357,60 @@ namespace NativeBrowser
 
         void ShowFavorites()
         {
-            var m = new ContextMenuStrip();
-            m.Items.Add("Add to favorites\tCtrl+D", null, (s, e) => AddFavorite());
-            m.Items.Add(new ToolStripSeparator());
+            var menu = favoritesMenu;
+            ClearMenu(menu);
+            menu.Items.Add("Add favorite\tCtrl+D", null, (s, e) => AddFavorite());
+            menu.Items.Add(new ToolStripSeparator());
             foreach (string[] f in favorites)
             {
                 string url = f[1];
-                m.Items.Add(f[0], null, (s, e) => Open(url));
+                menu.Items.Add(f[0], null, (s, e) => Open(url));
             }
-            m.Show(favBtn, new Point(0, favBtn.Height));
+            menu.Show(favBtn, new Point(0, favBtn.Height));
         }
 
         void ShowTools()
         {
-            var m = new ContextMenuStrip();
-            m.Items.Add("New tab\tCtrl+T", null, (s, e) => NewTab(Home));
-            m.Items.Add("View source\tCtrl+U", null, (s, e) => ViewSource());
-            var zoom = new ToolStripMenuItem("Zoom");
-            zoom.DropDownItems.Add("Zoom in\tCtrl++", null, (s, e) => Zoom(0.1f));
-            zoom.DropDownItems.Add("Zoom out\tCtrl+-", null, (s, e) => Zoom(-0.1f));
-            zoom.DropDownItems.Add("Reset\tCtrl+0", null, (s, e) => { if (Current != null) Current.ZoomFactor = 1f; });
-            m.Items.Add(zoom);
-            m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("About NativeBrowser", null, (s, e) => MessageBox.Show(this,
-                "NativeBrowser\r\nEvery DOM element is rendered as a real Win32 control.\r\nHTML/CSS engine: VB.NET. Shell + renderer: C#.\r\nNo JavaScript engine.", "About"));
-            m.Show(toolsBtn, new Point(0, toolsBtn.Height));
+            var menu = toolsMenu;
+            ClearMenu(menu);
+            menu.Items.Add("Zoom in", null, (s, e) => Zoom(0.1f));
+            menu.Items.Add("Zoom out", null, (s, e) => Zoom(-0.1f));
+            menu.Items.Add("Reset zoom", null, (s, e) => { if (Current != null) Current.ZoomFactor = 1f; });
+            menu.Items.Add("View source", null, (s, e) => ViewSource());
+            menu.Items.Add("About", null, (s, e) => ShowAbout());
+            menu.Show(toolsBtn, new Point(0, toolsBtn.Height));
+        }
+
+        void ShowBrowserMenu()
+        {
+            var menu = browserMenu;
+            ClearMenu(menu);
+            menu.Items.Add("New tab\tCtrl+T", null, (s, e) => NewTab(Home));
+            menu.Items.Add("Favorites", null, (s, e) => ShowFavorites());
+            menu.Items.Add("Settings", null, (s, e) => ShowTools());
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem("Show ribbon", null, (s, e) => ribbon.Visible = !ribbon.Visible) { Checked = ribbon.Visible });
+            menu.Items.Add(new ToolStripMenuItem("Show favorites bar", null, (s, e) => favBar.Visible = !favBar.Visible) { Checked = favBar.Visible });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Close window", null, (s, e) => Close());
+            menu.Show(menuBtn, new Point(0, menuBtn.Height));
+        }
+
+        static void ClearMenu(ContextMenuStrip menu)
+        {
+            foreach (ToolStripItem item in menu.Items.Cast<ToolStripItem>().ToArray()) item.Dispose();
+            menu.Items.Clear();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                favoritesMenu?.Dispose();
+                toolsMenu?.Dispose();
+                browserMenu?.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         void ViewSource() { string u = Current != null ? Current.GetSourceUrl() : null; if (u != null) NewTab("view-source:" + u); }
@@ -251,6 +423,7 @@ namespace NativeBrowser
             NativeWebView v = Current;
             switch (k)
             {
+                case Keys.Control | Keys.F1: ribbon.Visible = true; ribbon.ToggleMinimized(); return true;
                 case Keys.Control | Keys.T: NewTab(Home); return true;
                 case Keys.Control | Keys.W: CloseTab(tabs.SelectedIndex); return true;
                 case Keys.Control | Keys.L: case Keys.Alt | Keys.D: case Keys.F6: addr.ShowEditor(); return true;

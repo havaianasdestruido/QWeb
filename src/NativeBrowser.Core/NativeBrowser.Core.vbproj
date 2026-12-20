@@ -3,7 +3,9 @@
   <!-- VB.NET class library: DOM, HTML parser, CSS parser, cascade/style engine. No UI code here. -->
   <PropertyGroup>
     <TargetFramework>net481</TargetFramework>
-    <RootNamespace>NativeBrowser.Core</RootNamespace>
+    <!-- Source files declare NativeBrowser.Core explicitly. Keeping the SDK
+         root namespace empty prevents the namespace from being doubled. -->
+    <RootNamespace></RootNamespace>
     <AssemblyName>NativeBrowser.Core</AssemblyName>
     <OptionStrict>Off</OptionStrict>
     <OptionInfer>On</OptionInfer>
