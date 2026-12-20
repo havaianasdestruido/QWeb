@@ -21,6 +21,10 @@ class Program
         if (Array.IndexOf(args, "--render") >= 0) { RenderSite(false); return; }
         if (Array.IndexOf(args, "--search") >= 0) { RenderSite(true); return; }
         Check(NativeWebView.ResolveInput("test").AbsoluteUri == "https://www.google.com/search?q=test", "Google search URL");
+        float responsive = 0, minimum = 0, invalid = 0;
+        Check(CssValues.TryLength("clamp(100px, calc(50% - 2 * 10px), 400px)", 16, 600, ref responsive) && Math.Abs(responsive - 280) < 0.01f, "nested CSS math");
+        Check(CssValues.TryLength("min(20vw, max(10px, 2em))", 16, 600, ref minimum) && minimum > 0, "CSS min and max");
+        Check(!CssValues.TryLength("calc(10px / 0)", 16, 600, ref invalid), "CSS division by zero");
         var implicitHead = HtmlParser.Parse("<title>Example</title><style>p{color:red}</style><p>Body</p>");
         Check(implicitHead.Head.FirstDescendant("title") != null && implicitHead.Body.FirstDescendant("p") != null,
             "implicit head and body");

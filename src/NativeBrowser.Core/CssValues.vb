@@ -122,32 +122,81 @@ Namespace NativeBrowser.Core
 
         ' ---------------------------------------------------------------- lengths
 
+        Private Shared Function TrySum(expr As String, fontPx As Single, percentBase As Single, ByRef px As Single, depth As Integer) As Boolean
+            If depth > 64 Then Return False
+            expr = expr.Trim()
+            If expr.StartsWith("(") AndAlso expr.EndsWith(")") Then
+                Dim nesting As Integer = 0, outer As Boolean = True
+                For i As Integer = 0 To expr.Length - 1
+                    If expr(i) = "("c Then nesting += 1
+                    If expr(i) = ")"c Then nesting -= 1
+                    If nesting = 0 AndAlso i < expr.Length - 1 Then outer = False : Exit For
+                Next
+                If outer Then Return TrySum(expr.Substring(1, expr.Length - 2), fontPx, percentBase, px, depth + 1)
+            End If
+            For Each operators As String In New String() {"+-", "*/"}
+                Dim nesting As Integer = 0
+                For i As Integer = expr.Length - 1 To 1 Step -1
+                    Dim ch As Char = expr(i)
+                    If ch = ")"c Then nesting += 1
+                    If ch = "("c Then nesting -= 1
+                    If nesting <> 0 OrElse Not operators.Contains(ch.ToString()) Then Continue For
+                    If (ch = "+"c OrElse ch = "-"c) AndAlso (Not Char.IsWhiteSpace(expr(i - 1)) OrElse i + 1 >= expr.Length OrElse Not Char.IsWhiteSpace(expr(i + 1))) Then Continue For
+                    Dim a, b As Single
+                    If Not TrySum(expr.Substring(0, i), fontPx, percentBase, a, depth + 1) OrElse Not TrySum(expr.Substring(i + 1), fontPx, percentBase, b, depth + 1) Then Return False
+                    Select Case ch
+                        Case "+"c : px = a + b
+                        Case "-"c : px = a - b
+                        Case "*"c : px = a * b
+                        Case "/"c
+                            If b = 0 Then Return False
+                            px = a / b
+                    End Select
+                    Return Not Single.IsInfinity(px) AndAlso Not Single.IsNaN(px)
+                Next
+            Next
+            Return TryLengthCore(expr, fontPx, percentBase, px, depth + 1)
+        End Function
+
         ''' <summary>
         ''' Converts a CSS length to CSS pixels. percentBase &lt; 0 means "percentages not resolvable".
         ''' Returns False for auto, keywords and unsupported expressions.
         ''' </summary>
         Public Shared Function TryLength(value As String, fontPx As Single, percentBase As Single, ByRef px As Single) As Boolean
+            Return TryLengthCore(value, fontPx, percentBase, px, 0)
+        End Function
+
+        Private Shared Function TryLengthCore(value As String, fontPx As Single, percentBase As Single, ByRef px As Single, depth As Integer) As Boolean
+            If depth > 64 Then Return False
             If value Is Nothing Then Return False
             Dim v As String = value.Trim().ToLowerInvariant()
             If v.Length = 0 Then Return False
-            If v.StartsWith("calc(") AndAlso v.EndsWith(")") Then
-                Dim expr As String = v.Substring(5, v.Length - 6)
-                Dim parts As String() = System.Text.RegularExpressions.Regex.Split(expr, "(\s+[+-]\s+)")
-                Dim total As Single = 0
-                Dim sign As Single = 1
-                For Each part As String In parts
-                    If part.Trim() = "+" Then
-                        sign = 1
-                    ElseIf part.Trim() = "-" Then
-                        sign = -1
-                    Else
-                        Dim term As Single
-                        If Not TryLength(part, fontPx, percentBase, term) Then Return False
-                        total += sign * term
+            If v.EndsWith(")") Then
+                Dim open As Integer = v.IndexOf("("c)
+                If open > 0 Then
+                    Dim fn As String = v.Substring(0, open)
+                    Dim expr As String = v.Substring(open + 1, v.Length - open - 2)
+                    If fn = "calc" Then Return TrySum(expr, fontPx, percentBase, px, depth + 1)
+                    If fn = "min" OrElse fn = "max" OrElse fn = "clamp" Then
+                        Dim args As List(Of String) = CssParser.SplitTopLevel(expr, ","c)
+                        If args.Count = 0 OrElse (fn = "clamp" AndAlso args.Count <> 3) Then Return False
+                        Dim vals As New List(Of Single)()
+                        For Each arg As String In args
+                            Dim n As Single
+                            If Not TryLengthCore(arg, fontPx, percentBase, n, depth + 1) Then Return False
+                            vals.Add(n)
+                        Next
+                        px = vals(0)
+                        If fn = "clamp" Then
+                            px = Math.Max(vals(0), Math.Min(vals(1), vals(2)))
+                        Else
+                            For Each n As Single In vals
+                                px = If(fn = "min", Math.Min(px, n), Math.Max(px, n))
+                            Next
+                        End If
+                        Return True
                     End If
-                Next
-                px = total
-                Return True
+                End If
             End If
             If v = "0" Then
                 px = 0
