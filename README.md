@@ -1,8 +1,18 @@
 # NativeBrowser
 
-.NET Framework 4.8.1 browser. IE11-style chrome. Every DOM element becomes a real Win32 control.
+.NET Framework 4.8.1 browser with IE11-style chrome. HTTP and HTTPS pages use
+Microsoft Edge WebView2, which supplies Chromium rendering and JavaScript.
+Internal pages use the native Win32 renderer.
 
 Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.8.1 developer pack). Run `src\NativeBrowser\bin\Release\NativeBrowser.exe`. Try `about:test`.
+
+Install the Microsoft Edge WebView2 Evergreen Runtime for Chromium pages.
+If initialization fails, the browser falls back to the native renderer, which
+has limited web compatibility.
+
+Run `dotnet run --project tests/NativeBrowser.Tests -c Release -- --chromium`
+to check site navigation, popover behavior and animation frame rate.
+The check opens a temporary window and needs network access and WebView2.
 
 ## Layout
 - `NativeBrowser.Core` (VB.NET): DOM, tolerant HTML parser, CSS parser, cascade (UA sheet, hints, specificity, `var()`, shorthands, `@media` width).
