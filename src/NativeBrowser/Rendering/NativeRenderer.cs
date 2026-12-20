@@ -1247,7 +1247,9 @@ namespace NativeBrowser.Rendering
                 it.NoBreakBefore = nowrap;
                 st.PendingSpace = false;
                 AttachAnchors(it, st);
-                AddWithSplit(it, availW, nowrap, items);
+                bool breakWords = S(p, "overflow-wrap") == "anywhere" || S(p, "overflow-wrap") == "break-word" ||
+                    S(p, "word-wrap") == "break-word" || S(p, "word-break") == "break-all";
+                AddWithSplit(it, availW, nowrap || !breakWords, items);
                 k = j;
             }
         }

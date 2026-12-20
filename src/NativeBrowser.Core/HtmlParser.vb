@@ -6,6 +6,7 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Net
 Imports System.Text
+Imports System.Text.RegularExpressions
 
 Namespace NativeBrowser.Core
 
@@ -114,7 +115,7 @@ Namespace NativeBrowser.Core
                         Dim contentEnd As Integer = If(closeIdx < 0, n, closeIdx)
                         Dim raw As String = html.Substring(i, contentEnd - i)
                         If raw.Length > 0 Then
-                            If tag = "textarea" OrElse tag = "title" Then raw = WebUtility.HtmlDecode(raw)
+                            If tag = "textarea" OrElse tag = "title" Then raw = DecodeEntities(raw)
                             el.AppendChild(New DomText(raw))
                         End If
                         Dim gt As Integer = If(closeIdx < 0, -1, html.IndexOf(">"c, closeIdx))
@@ -134,11 +135,17 @@ Namespace NativeBrowser.Core
             Return doc
         End Function
 
+        Private Shared Function DecodeEntities(value As String) As String
+            If value.IndexOf("&"c) < 0 Then Return value
+            value = Regex.Replace(value, "&(nbsp|amp|lt|gt|quot)(?![A-Za-z0-9=;])", "&$1;", RegexOptions.IgnoreCase)
+            Return WebUtility.HtmlDecode(value)
+        End Function
+
         Private Shared Sub Flush(text As StringBuilder, stack As List(Of DomElement))
             If text.Length = 0 Then Return
             Dim s As String = text.ToString()
             text.Clear()
-            stack(stack.Count - 1).AppendChild(New DomText(WebUtility.HtmlDecode(s)))
+            stack(stack.Count - 1).AppendChild(New DomText(DecodeEntities(s)))
         End Sub
 
         Private Shared Function ParseAttributes(html As String, start As Integer, el As DomElement, ByRef selfClose As Boolean) As Integer
@@ -190,7 +197,7 @@ Namespace NativeBrowser.Core
                         End While
                         attrValue = html.Substring(vs, q - vs)
                     End If
-                    attrValue = WebUtility.HtmlDecode(attrValue)
+                    attrValue = DecodeEntities(attrValue)
                 End If
 
                 If attrName.Length > 0 AndAlso Not el.Attributes.ContainsKey(attrName) Then
