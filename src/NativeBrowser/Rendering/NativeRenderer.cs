@@ -992,10 +992,7 @@ namespace NativeBrowser.Rendering
             if (legend != null)
             {
                 Box lb = CalcBox(legend, b.ContentW, true);
-                int textWidth = Measure(System.Text.RegularExpressions.Regex.Replace(legend.TextContent(), @"\s+", " ").Trim(), GetFont(legend));
-                foreach (DomElement child in legend.Descendants())
-                    textWidth = Math.Max(textWidth, Measure(System.Text.RegularExpressions.Regex.Replace(legend.TextContent(), @"\s+", " ").Trim(), GetFont(child)));
-                lb.ContentW = Math.Min(b.ContentW, Math.Max(lb.ContentW, textWidth + Z(2)));
+                lb.ContentW = Math.Min(b.ContentW, Math.Max(lb.ContentW, MaxContentOf(legend) + Z(4)));
                 int lw = lb.ContentW + lb.PL + lb.PR + lb.BL + lb.BR;
                 label = new BoxPanel();
                 for (DomElement p = e; p != null; p = p.Parent)

@@ -32,6 +32,14 @@ class Program
         var media = CssParser.Parse("@media (width >= 700px) and (orientation: landscape) { a { color:red } } @media (max-height: 500px) { b { color:blue } } @media (unknown: value) { c { color:red } }");
         Check(media.Rules.Count == 1, "media ranges and orientation");
         CssValues.ViewportWidth = oldWidth; CssValues.ViewportHeight = oldHeight;
+        var legendDoc = HtmlParser.Parse("<fieldset style='width:250px'><legend>Top 5 · <strong>most starred</strong></legend></fieldset>");
+        StyleEngine.Apply(legendDoc, new List<CssStylesheet>());
+        using (var root = new NativeRenderer(new RenderContext { Doc = legendDoc, Form = new FormState() }).Build(500, out int legendHeight))
+        {
+            var labels = new List<HtmlLabel>();
+            CollectLabels(root, labels);
+            Check(labels.Count >= 2 && Math.Abs(labels[0].Top - labels[1].Top) < 4, "mixed-font legend stays on one line");
+        }
         var justifyDoc = HtmlParser.Parse("<div style='width:130px;text-align:justify'>one two three four five six seven eight nine ten</div>");
         StyleEngine.Apply(justifyDoc, new List<CssStylesheet>());
         using (var root = new NativeRenderer(new RenderContext { Doc = justifyDoc, Form = new FormState() }).Build(500, out int justifyHeight))
