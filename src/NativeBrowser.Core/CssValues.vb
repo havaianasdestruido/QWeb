@@ -124,12 +124,31 @@ Namespace NativeBrowser.Core
 
         ''' <summary>
         ''' Converts a CSS length to CSS pixels. percentBase &lt; 0 means "percentages not resolvable".
-        ''' Returns False for auto / keywords / calc() / unknown units.
+        ''' Returns False for auto, keywords and unsupported expressions.
         ''' </summary>
         Public Shared Function TryLength(value As String, fontPx As Single, percentBase As Single, ByRef px As Single) As Boolean
             If value Is Nothing Then Return False
             Dim v As String = value.Trim().ToLowerInvariant()
             If v.Length = 0 Then Return False
+            If v.StartsWith("calc(") AndAlso v.EndsWith(")") Then
+                Dim expr As String = v.Substring(5, v.Length - 6)
+                Dim parts As String() = System.Text.RegularExpressions.Regex.Split(expr, "(\s+[+-]\s+)")
+                Dim total As Single = 0
+                Dim sign As Single = 1
+                For Each part As String In parts
+                    If part.Trim() = "+" Then
+                        sign = 1
+                    ElseIf part.Trim() = "-" Then
+                        sign = -1
+                    Else
+                        Dim term As Single
+                        If Not TryLength(part, fontPx, percentBase, term) Then Return False
+                        total += sign * term
+                    End If
+                Next
+                px = total
+                Return True
+            End If
             If v = "0" Then
                 px = 0
                 Return True

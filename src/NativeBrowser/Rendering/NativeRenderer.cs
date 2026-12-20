@@ -62,6 +62,17 @@ namespace NativeBrowser.Rendering
         readonly Dictionary<DomElement, TextStyle> textStyles = new Dictionary<DomElement, TextStyle>();
         readonly List<AnchorRef> anchorRefs = new List<AnchorRef>();
         readonly Dictionary<DomElement, Control> controlsByElement = new Dictionary<DomElement, Control>();
+        readonly List<KeyValuePair<Control, int>> fixedBoxes = new List<KeyValuePair<Control, int>>();
+        public void ScrollFixed(int scrollY)
+        {
+            foreach (var box in fixedBoxes) box.Key.Top = box.Value + scrollY;
+        }
+
+        public void FocusElement(DomElement element)
+        {
+            Control control;
+            if (controlsByElement.TryGetValue(element, out control) && control.CanFocus) control.Focus();
+        }
 
         public readonly Dictionary<string, int> Anchors = new Dictionary<string, int>();
         public Color PageBackground = Color.White;
@@ -113,7 +124,29 @@ namespace NativeBrowser.Rendering
             height = Math.Max(h, 0);
             int maxRight = width;
             foreach (Control c in rootPanel.Controls) maxRight = Math.Max(maxRight, c.Right);
-            rootPanel.Size = new Size(maxRight, height);
+            rootPanel.Size = new Size(maxRight, Math.Max(height, (int)(CssValues.ViewportHeight * zoom)));
+            foreach (DomElement el in ctx.Doc.Root.Descendants())
+            {
+                if (S(el, "position") != "fixed" || Display(el) == "none") continue;
+                bool hidden = false;
+                for (DomElement p = el.Parent; p != null; p = p.Parent)
+                    if (Display(p) == "none") { hidden = true; break; }
+                if (hidden) continue;
+                int viewportH = (int)(CssValues.ViewportHeight * zoom);
+                int left = PxPos(el, "left", width), right = PxPos(el, "right", width);
+                int top = PxPos(el, "top", viewportH);
+                Box box = CalcBox(el, width, true);
+                var holder = new BoxPanel();
+                rootPanel.Controls.Add(holder);
+                int fixedHeight = LayoutBlockBox(el, holder, 0, 0, width, box);
+                int w = box.ContentW + box.PL + box.PR + box.BL + box.BR;
+                int x = S(el, "left") != null && S(el, "left") != "auto" ? left : Math.Max(0, width - right - w);
+                if (S(el, "top") == null || S(el, "top") == "auto")
+                    top = Math.Max(0, viewportH - PxPos(el, "bottom", viewportH) - fixedHeight);
+                holder.SetBounds(x + box.ML, top, Math.Max(1, w), Math.Max(1, fixedHeight));
+                holder.BringToFront();
+                fixedBoxes.Add(new KeyValuePair<Control, int>(holder, top));
+            }
             foreach (AnchorRef a in anchorRefs)
             {
                 int y = a.Y;
@@ -429,6 +462,7 @@ namespace NativeBrowser.Rendering
                 if (c != null)
                 {
                     if (e.TagName == "fieldset" && c.TagName == "legend") continue;
+                    if (S(c, "position") == "fixed") continue;
                     string d = Display(c);
                     if (d == "none") continue;
                     if (IsBlock(d) && !IsReplacedTag(c.TagName))

@@ -149,6 +149,12 @@ namespace NativeBrowser.Browsing
             AutoScrollPosition = new Point(-AutoScrollPosition.X, Math.Max(0, -AutoScrollPosition.Y + dy));
         }
 
+        protected override void OnScroll(ScrollEventArgs se)
+        {
+            base.OnScroll(se);
+            renderer?.ScrollFixed(ScrollY);
+        }
+
         public static Uri ResolveInput(string text)
         {
             text = (text ?? "").Trim();
@@ -471,6 +477,15 @@ namespace NativeBrowser.Browsing
                 p.Runtime = new ScriptRuntime(p.Doc, p.Form, () =>
                 {
                     if (page == p && !IsDisposed) { scriptTimer.Stop(); scriptTimer.Start(); }
+                }, el =>
+                {
+                    if (page == p) renderer?.FocusElement(el);
+                }, () =>
+                {
+                    if (page != p) return;
+                    p.Title = p.Doc.Title;
+                    DocumentTitle = p.Title;
+                    TitleChanged?.Invoke(this, p.Title);
                 });
                 scriptPages.Add(p);
                 p.Runtime.Activate();
@@ -722,6 +737,7 @@ namespace NativeBrowser.Browsing
             if (oldRoot != null) { Controls.Remove(oldRoot); oldRoot.Dispose(); }
             ResumeLayout(true);
             if (scrollY > 0) AutoScrollPosition = new Point(0, scrollY);
+            renderer?.ScrollFixed(ScrollY);
         }
 
         // ------------------------------------------------------------------ interaction
