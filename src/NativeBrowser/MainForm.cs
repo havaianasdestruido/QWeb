@@ -40,6 +40,7 @@ namespace NativeBrowser
         {
             Text = "NativeBrowser";
             Size = new Size(1100, 760);
+            MinimumSize = new Size(640, 400);
             StartPosition = FormStartPosition.CenterScreen;
             KeyPreview = true;
             Font = new Font("Segoe UI", 9f);
@@ -87,17 +88,18 @@ namespace NativeBrowser
         void LayoutTop()
         {
             int w = top.ClientSize.Width;
-            back.Location = new Point(6, 7);
-            fwd.Location = new Point(38, 7);
+            int centerY = top.ClientSize.Height / 2;
+            back.Location = new Point(6, centerY - back.Height / 2);
+            fwd.Location = new Point(38, centerY - fwd.Height / 2);
             int right = 3 * 28 + 8;
             int addrLeft = 74;
             int avail = Math.Max(300, w - addrLeft - right - 8);
             int addrW = Math.Max(160, (int)(avail * 0.46));
-            addr.SetBounds(addrLeft, 8, addrW, 28);
+            addr.SetBounds(addrLeft, centerY - 14, addrW, 28);
             tabs.SetBounds(addr.Right + 8, 12, Math.Max(80, w - addr.Right - 8 - right), 32);
-            homeBtn.Location = new Point(w - right + 2, 10);
-            favBtn.Location = new Point(w - right + 30, 10);
-            toolsBtn.Location = new Point(w - right + 58, 10);
+            homeBtn.Location = new Point(w - right + 2, centerY - homeBtn.Height / 2);
+            favBtn.Location = new Point(w - right + 30, centerY - favBtn.Height / 2);
+            toolsBtn.Location = new Point(w - right + 58, centerY - toolsBtn.Height / 2);
         }
 
         // ------------------------------------------------------------------ tabs
