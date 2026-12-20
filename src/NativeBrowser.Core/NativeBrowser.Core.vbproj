@@ -9,6 +9,7 @@
     <OptionInfer>On</OptionInfer>
     <OptionExplicit>On</OptionExplicit>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Platforms>AnyCPU;ARM64;x64;x86</Platforms>
   </PropertyGroup>
 
   <ItemGroup>

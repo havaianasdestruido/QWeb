@@ -246,7 +246,7 @@ Namespace NativeBrowser.Core
         End Sub
 
         Private Shared Sub CloseTag(stack As List(Of DomElement), tag As String)
-            Dim boundary As New String() {"table", "td", "th", "caption"}
+            Dim boundary As String() = New String() {"table", "td", "th", "caption"}
             Dim tagIsBoundary As Boolean = Array.IndexOf(boundary, tag) >= 0
             For k As Integer = stack.Count - 1 To 1 Step -1
                 Dim t As String = stack(k).TagName
