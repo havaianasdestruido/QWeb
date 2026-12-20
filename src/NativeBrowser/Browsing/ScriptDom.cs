@@ -14,12 +14,16 @@ namespace NativeBrowser.Browsing
         readonly DomDocument doc;
         readonly FormState form;
         readonly Action changed;
+        readonly Action<DomElement> focus;
+        readonly Action titleChanged;
 
-        public ScriptDom(DomDocument doc, FormState form, Action changed)
+        public ScriptDom(DomDocument doc, FormState form, Action changed, Action<DomElement> focus, Action titleChanged)
         {
             this.doc = doc;
             this.form = form;
             this.changed = changed;
+            this.focus = focus;
+            this.titleChanged = titleChanged;
             Id(doc.Root);
         }
 
@@ -73,6 +77,7 @@ namespace NativeBrowser.Browsing
                 case "parent": return Id(node?.Parent).ToString();
                 case "children": return el == null ? "" : Children(el);
                 case "get": return el?.GetAttribute(a);
+                case "focus": if (el != null) focus?.Invoke(el); break;
                 case "style": return el != null && el.Style.ContainsKey(a) ? el.Style[a] : "";
                 case "attrs": return el == null ? "" : string.Join(",", el.Attributes.Keys);
                 case "set":
@@ -122,7 +127,7 @@ namespace NativeBrowser.Browsing
                 case "titleSet":
                     var title = doc.Root.FirstDescendant("title");
                     if (title == null) { title = new DomElement("title"); doc.Head.AppendChild(title); }
-                    Clear(title); title.AppendChild(new DomText(a)); changed();
+                    Clear(title); title.AppendChild(new DomText(a)); titleChanged?.Invoke();
                     break;
             }
             return "";

@@ -140,6 +140,7 @@ class Node extends EventTarget {
     insertBefore(n, before) { __call("insert", this.__id, n.__id, before ? before.__id : -1); return n; }
     removeChild(n) { if (n.parentNode === this) __call("remove", n.__id); return n; }
     remove() { __call("remove", this.__id); }
+    focus() { __active = this; __call("focus", this.__id); }
     querySelectorAll(s) { return __query(this, s); }
     querySelector(s) { return this.querySelectorAll(s)[0] || null; }
     getElementsByTagName(s) { return this.querySelectorAll(s); }
@@ -180,6 +181,7 @@ function __query(root, selector) {
     visit(root); return result;
 }
 class Document extends Node {
+    get activeElement() { return __active || this.body; }
     get documentElement() { return __wrap(__call("html", 0)); }
     get head() { return __wrap(__call("head", 0)); }
     get body() { return __wrap(__call("body", 0)); }
@@ -190,6 +192,7 @@ class Document extends Node {
     getElementById(id) { return this.querySelectorAll("[id]").find(n => n.id === String(id)) || null; }
 }
 var document = __wrap(0);
+var __active = null;
 window.document = document;
 window.Event = Event;
 window.addEventListener = EventTarget.prototype.addEventListener.bind(window);
@@ -213,6 +216,7 @@ function __tick(id, repeat) {
     if (fn) fn();
 }
 function __dispatch(id, type, bubbles, cancelable) {
+    if (type === "click") __active = __wrap(id);
     return __wrap(id).dispatchEvent(new Event(type, {bubbles, cancelable}));
 }
 function getComputedStyle(el) {

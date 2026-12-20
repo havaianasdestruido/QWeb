@@ -26,9 +26,9 @@ namespace NativeBrowser.Browsing
         readonly Uri baseUri;
         bool active;
 
-        public ScriptRuntime(DomDocument document, FormState form, Action changed)
+        public ScriptRuntime(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null, Action titleChanged = null)
         {
-            dom = new ScriptDom(document, form, changed);
+            dom = new ScriptDom(document, form, changed, focus, titleChanged);
             baseUri = document.BaseUri ?? new Uri("about:blank");
             modules = new ScriptModules(baseUri);
             engine = new Engine(options =>
