@@ -1343,7 +1343,7 @@ namespace NativeBrowser.Rendering
                 int sp = (line.Count > 0 && it.SpaceBefore) ? SpaceW(it.Font ?? GetFont(block)) : 0;
                 if (line.Count > 0 && !it.NoBreakBefore && lineW + sp + it.W > width)
                 {
-                    y += PlaceLine(line, lineW, 0, cont, left, y, width, align);
+                    y += PlaceLine(line, lineW, 0, cont, left, y, width, align, true);
                     line.Clear();
                     lineW = 0;
                     sp = 0;
@@ -1362,8 +1362,24 @@ namespace NativeBrowser.Rendering
                    a.Link == b.Link && a.LabelEl == b.LabelEl && a.Bg.Equals(b.Bg) && a.Title == b.Title;
         }
 
-        int PlaceLine(List<Item> line, int lineW, int forcedH, Control cont, int left, int y, int width, string align)
+        int PlaceLine(List<Item> line, int lineW, int forcedH, Control cont, int left, int y, int width, string align, bool wrapped = false)
         {
+            bool justified = wrapped && align == "justify" && width > lineW;
+            if (justified)
+            {
+                int gaps = 0;
+                for (int n = 1; n < line.Count; n++) if (line[n].SpaceBefore) gaps++;
+                if (gaps == 0) justified = false;
+                else
+                {
+                    int used = 0, gap = 0;
+                    for (int n = 1; n < line.Count; n++)
+                    {
+                        if (line[n].SpaceBefore) { gap++; used = (width - lineW) * gap / gaps; }
+                        line[n].X += used;
+                    }
+                }
+            }
             int above = 0, below = 0;
             foreach (Item it in line)
             {
@@ -1394,7 +1410,7 @@ namespace NativeBrowser.Rendering
                 }
                 int j = i;
                 var sb = new StringBuilder(it.Text);
-                while (j + 1 < line.Count && SameRun(it, line[j + 1]))
+                while (j + 1 < line.Count && SameRun(it, line[j + 1]) && !(justified && line[j + 1].SpaceBefore))
                 {
                     j++;
                     if (line[j].SpaceBefore) sb.Append(' ');

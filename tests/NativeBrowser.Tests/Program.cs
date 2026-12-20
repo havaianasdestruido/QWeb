@@ -6,6 +6,7 @@ using System.Windows.Forms;
 using NativeBrowser.Browsing;
 using NativeBrowser.Core;
 using NativeBrowser.Rendering;
+using NativeBrowser.Controls;
 using System.Collections.Generic;
 
 class Program
@@ -25,6 +26,17 @@ class Program
         Check(CssValues.TryLength("clamp(100px, calc(50% - 2 * 10px), 400px)", 16, 600, ref responsive) && Math.Abs(responsive - 280) < 0.01f, "nested CSS math");
         Check(CssValues.TryLength("min(20vw, max(10px, 2em))", 16, 600, ref minimum) && minimum > 0, "CSS min and max");
         Check(!CssValues.TryLength("calc(10px / 0)", 16, 600, ref invalid), "CSS division by zero");
+        var justifyDoc = HtmlParser.Parse("<div style='width:130px;text-align:justify'>one two three four five six seven eight nine ten</div>");
+        StyleEngine.Apply(justifyDoc, new List<CssStylesheet>());
+        using (var root = new NativeRenderer(new RenderContext { Doc = justifyDoc, Form = new FormState() }).Build(500, out int justifyHeight))
+        {
+            var labels = new List<HtmlLabel>();
+            CollectLabels(root, labels);
+            Check(labels.Count > 2 && labels[0].Top == labels[1].Top, "justified wrapped line");
+            int right = 0;
+            foreach (var label in labels) if (label.Top == labels[0].Top) right = Math.Max(right, label.Right);
+            Check(right >= 128, "justified line fills width");
+        }
         var implicitHead = HtmlParser.Parse("<title>Example</title><style>p{color:red}</style><p>Body</p>");
         Check(implicitHead.Head.FirstDescendant("title") != null && implicitHead.Body.FirstDescendant("p") != null,
             "implicit head and body");
@@ -129,6 +141,12 @@ class Program
             if (found != null) return found;
         }
         return null;
+    }
+
+    static void CollectLabels(Control root, List<HtmlLabel> labels)
+    {
+        if (root is HtmlLabel label) labels.Add(label);
+        foreach (Control child in root.Controls) CollectLabels(child, labels);
     }
 
     static void RenderSite(bool search)
