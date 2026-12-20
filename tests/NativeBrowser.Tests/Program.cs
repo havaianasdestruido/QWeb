@@ -16,7 +16,11 @@ class Program
     [STAThread]
     static void Main(string[] args)
     {
-        if (Array.IndexOf(args, "--render") >= 0) { RenderSite(); return; }
+        if (Array.IndexOf(args, "--render") >= 0) { RenderSite(false); return; }
+        if (Array.IndexOf(args, "--search") >= 0) { RenderSite(true); return; }
+        Check(NativeWebView.ResolveInput("test").AbsoluteUri == "https://www.google.com/search?q=test", "Google search URL");
+        var noScript = HtmlParser.Parse("<noscript><meta http-equiv='refresh' content='0;url=/retry'></noscript>");
+        Check(NativeWebView.InsideNoScript(noScript.Root.FirstDescendant("meta")), "noscript refresh ignored");
         var doc = HtmlParser.Parse("<html><head><title>Before</title></head><body><button id='b'>Go</button><p id='p'>Old</p></body></html>");
         int changes = 0;
         using (var runtime = new ScriptRuntime(doc, new FormState(), () => changes++))
@@ -48,7 +52,7 @@ class Program
         Console.WriteLine("JavaScript DOM checks passed.");
     }
 
-    static void RenderSite()
+    static void RenderSite(bool search)
     {
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
@@ -60,6 +64,7 @@ class Program
             timeout.Tick += (s, e) => { Environment.ExitCode = 1; form.Close(); };
             view.Navigated += (s, e) =>
             {
+                Console.WriteLine("Navigated: " + view.Url + " | " + view.DocumentTitle);
                 var settle = new System.Windows.Forms.Timer { Interval = 1500 };
                 settle.Tick += (sender, args) =>
                 {
@@ -74,7 +79,7 @@ class Program
                 };
                 settle.Start();
             };
-            form.Shown += (s, e) => { timeout.Start(); view.Navigate("https://havaianasdestruido.github.io/"); };
+            form.Shown += (s, e) => { timeout.Start(); view.Navigate(search ? "test" : "https://havaianasdestruido.github.io/"); };
             Application.Run(form);
         }
     }

@@ -38,7 +38,7 @@ Namespace NativeBrowser.Core
             "background-size", "text-decoration"}
 
         Private Shared ReadOnly UaCss As String = String.Join(vbLf, New String() {
-            "head,link,meta,script,style,title,base,template,datalist,noembed,area,param,source,track,colgroup,col,[hidden]{display:none}",
+            "head,link,meta,script,style,title,base,template,datalist,noembed,noscript,area,param,source,track,colgroup,col,[hidden]{display:none}",
             "html,body{display:block}",
             "body{margin:8px}",
             "address,article,aside,blockquote,center,dd,details,dialog,dir,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hgroup,hr,main,menu,nav,ol,p,pre,section,summary,ul,legend,noscript,optgroup{display:block}",

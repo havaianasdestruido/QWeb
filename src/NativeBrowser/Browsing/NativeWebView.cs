@@ -67,6 +67,8 @@ namespace NativeBrowser.Browsing
         readonly SemaphoreSlim imgSem = new SemaphoreSlim(6);
         readonly System.Windows.Forms.Timer relayoutTimer = new System.Windows.Forms.Timer { Interval = 150 };
         readonly System.Windows.Forms.Timer refreshTimer = new System.Windows.Forms.Timer();
+        Uri refreshTarget;
+        int refreshHops;
         readonly System.Windows.Forms.Timer scriptTimer = new System.Windows.Forms.Timer { Interval = 50 };
         readonly HashSet<PageData> scriptPages = new HashSet<PageData>();
 
@@ -94,7 +96,15 @@ namespace NativeBrowser.Browsing
             TabStop = true;
             SetStyle(ControlStyles.Selectable, true);
             relayoutTimer.Tick += (s, e) => { relayoutTimer.Stop(); Render(ScrollY); };
-            refreshTimer.Tick += (s, e) => refreshTimer.Stop();
+            refreshTimer.Tick += (s, e) =>
+            {
+                refreshTimer.Stop();
+                if (refreshTarget == null) return;
+                if (++refreshHops > 5) { SetStatus("Automatic redirect limit reached"); return; }
+                Uri target = refreshTarget;
+                refreshTarget = null;
+                var ignored = LoadAsync(new NavRequest { Uri = target, Referrer = page?.FinalUri }, 0, null);
+            };
             scriptTimer.Tick += (s, e) =>
             {
                 scriptTimer.Stop();
@@ -166,13 +176,14 @@ namespace NativeBrowser.Browsing
             if ((Regex.IsMatch(text, @"^[a-zA-Z]:[\\/]") || text.StartsWith(@"\\")) && Uri.TryCreate(text, UriKind.Absolute, out u)) return u;
             bool hostLike = !text.Contains(" ") && (text.Contains(".") || lower.StartsWith("localhost") || Regex.IsMatch(text, @"^[\w\-]+:\d+(/.*)?$"));
             if (hostLike && Uri.TryCreate("http://" + text, UriKind.Absolute, out u)) return u;
-            return new Uri("https://lite.duckduckgo.com/lite/?q=" + Uri.EscapeDataString(text));
+            return new Uri("https://www.google.com/search?q=" + Uri.EscapeDataString(text));
         }
 
         public void Navigate(string input) { Navigate(new NavRequest { Uri = ResolveInput(input) }); }
 
         public void Navigate(NavRequest req)
         {
+            refreshHops = 0;
             if (page != null && req.Method == "GET" && req.Body == null && !string.IsNullOrEmpty(req.Uri.Fragment) && SameDocument(req.Uri, page.FinalUri))
             {
                 ScrollToAnchor(req.Uri.Fragment.TrimStart('#'));
@@ -344,6 +355,7 @@ namespace NativeBrowser.Browsing
             int linkCount = 0;
             foreach (DomElement el in doc.Root.Descendants())
             {
+                if (InsideNoScript(el)) continue;
                 if (el.TagName == "script")
                 {
                     string type = (el.GetAttribute("type") ?? "").Trim().ToLowerInvariant();
@@ -539,23 +551,25 @@ namespace NativeBrowser.Browsing
         {
             foreach (DomElement m in p.Doc.Root.Descendants())
             {
+                if (InsideNoScript(m)) continue;
                 if (m.TagName != "meta" || (m.GetAttribute("http-equiv") ?? "").ToLowerInvariant() != "refresh") continue;
                 Match mt = Regex.Match(m.GetAttribute("content") ?? "", @"^\s*(\d+)\s*(?:[;,]\s*(?:url\s*=\s*)?['""]?([^'""]+))?", RegexOptions.IgnoreCase);
                 Uri target;
                 if (!mt.Success || !mt.Groups[2].Success || !Uri.TryCreate(p.Doc.BaseUri, mt.Groups[2].Value.Trim(), out target)) return;
-                refreshTimer.Interval = Math.Max(100, int.Parse(mt.Groups[1].Value) * 1000);
-                EventHandler h = null;
-                int gen = docGen;
-                h = (s, e) =>
-                {
-                    refreshTimer.Stop();
-                    refreshTimer.Tick -= h;
-                    if (gen == docGen) Navigate(new NavRequest { Uri = target, Referrer = p.FinalUri });
-                };
-                refreshTimer.Tick += h;
+                int seconds;
+                if (!int.TryParse(mt.Groups[1].Value, out seconds)) return;
+                refreshTarget = target;
+                refreshTimer.Interval = (int)Math.Max(100, Math.Min(86400000L, (long)seconds * 1000));
                 refreshTimer.Start();
                 return;
             }
+        }
+
+        internal static bool InsideNoScript(DomElement element)
+        {
+            for (DomElement p = element.Parent; p != null; p = p.Parent)
+                if (p.TagName == "noscript") return true;
+            return false;
         }
 
         // ------------------------------------------------------------------ favicon
