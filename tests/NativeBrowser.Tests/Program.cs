@@ -20,7 +20,12 @@ class Program
     static void Main(string[] args)
     {
         int siteIndex = Array.IndexOf(args, "--site");
-        if (siteIndex >= 0 && siteIndex + 1 < args.Length) { RenderSite(args[siteIndex + 1]); return; }
+        if (siteIndex >= 0 && siteIndex + 1 < args.Length)
+        {
+            int waitIndex = Array.IndexOf(args, "--wait");
+            int delay = waitIndex >= 0 && waitIndex + 1 < args.Length && int.TryParse(args[waitIndex + 1], out int ms) ? Math.Max(1, ms) : 1500;
+            RenderSite(args[siteIndex + 1], delay); return;
+        }
         if (Array.IndexOf(args, "--render") >= 0) { RenderSite("https://havaianasdestruido.github.io/"); return; }
         if (Array.IndexOf(args, "--search") >= 0) { RenderSite("test"); return; }
         Check(NativeWebView.ResolveInput("test").AbsoluteUri == "https://www.google.com/search?q=test", "Google search URL");
@@ -58,6 +63,7 @@ class Program
             "implicit head and body");
         var noScript = HtmlParser.Parse("<noscript><meta http-equiv='refresh' content='0;url=/retry'></noscript>");
         Check(NativeWebView.InsideNoScript(noScript.Root.FirstDescendant("meta")), "noscript refresh ignored");
+        Check(HtmlParser.Parse("<p>&nbsp</p>").Body.TextContent() == "\u00a0", "semicolonless HTML entity");
         var gradientDoc = HtmlParser.Parse("<div id='gradient' style='width:100px;height:40px;background:linear-gradient(to right, red, lime 50%, blue)'></div>");
         StyleEngine.Apply(gradientDoc, new List<CssStylesheet>());
         using (var root = new NativeRenderer(new RenderContext { Doc = gradientDoc, Form = new FormState() }).Build(500, out int gradientHeight))
@@ -138,6 +144,10 @@ class Program
             var fetchWait = Stopwatch.StartNew();
             while (doc.Title != "hello" && fetchWait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(10); }
             Check(doc.Title == "hello", "fetch promise");
+            runtime.Execute("let xhr = new XMLHttpRequest(); xhr.open('GET', 'data:text/plain,hello'); xhr.responseType = 'blob'; xhr.onprogress = e => { if (!e.lengthComputable || e.loaded !== 5) document.title = 'bad progress'; }; xhr.onload = () => document.title = xhr.response.size + ':' + xhr.status; xhr.send();");
+            fetchWait.Restart();
+            while (doc.Title != "5:200" && fetchWait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(10); }
+            Check(doc.Title == "5:200", "XHR binary response");
             bool done = false;
             runtime.ExecuteModule("https://example.test/main.js",
                 "import {value} from 'data:text/javascript,export%20const%20value%20%3D%2042'; document.title = String(value);",
@@ -166,8 +176,10 @@ class Program
         foreach (Control child in root.Controls) CollectLabels(child, labels);
     }
 
-    static void RenderSite(string address)
+    static void RenderSite(string address, int delay = 1500)
     {
+        Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
+        Trace.AutoFlush = true;
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
         using (var view = new NativeWebView { Dock = DockStyle.Fill })
@@ -179,7 +191,7 @@ class Program
             view.Navigated += (s, e) =>
             {
                 Console.WriteLine("Navigated: " + view.Url + " | " + view.DocumentTitle);
-                var settle = new System.Windows.Forms.Timer { Interval = 1500 };
+                var settle = new System.Windows.Forms.Timer { Interval = delay };
                 settle.Tick += (sender, args) =>
                 {
                     settle.Dispose();
