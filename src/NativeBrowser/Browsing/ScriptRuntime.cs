@@ -47,6 +47,8 @@ namespace NativeBrowser.Browsing
             engine.SetValue("__schedule", new Action<int, int, bool>(Schedule));
             engine.SetValue("__cancel", new Action<int>(Cancel));
             engine.SetValue("__resolve", new Func<string, string>(Resolve));
+            engine.SetValue("__url", new Func<string, string, string>(ResolveUrl));
+            engine.SetValue("__location", baseUri.AbsoluteUri);
             engine.SetValue("__fetch", new Action<int, string, string, string>(Fetch));
             using (Stream stream = typeof(ScriptRuntime).Assembly.GetManifestResourceStream("NativeBrowser.Browsing.BrowserDom.js"))
             using (var reader = new StreamReader(stream))
@@ -84,7 +86,7 @@ namespace NativeBrowser.Browsing
 
         public void Ready()
         {
-            Execute("document.dispatchEvent(new Event('DOMContentLoaded', {bubbles:true})); window.dispatchEvent(new Event('load'));");
+            Execute("__readyState = 'interactive'; document.dispatchEvent(new Event('DOMContentLoaded', {bubbles:true})); __readyState = 'complete'; window.dispatchEvent(new Event('load'));");
         }
 
         public void ExecuteModule(string url, string source, Action completed)
@@ -135,6 +137,14 @@ namespace NativeBrowser.Browsing
         {
             Uri result;
             return Uri.TryCreate(baseUri, url, out result) ? result.AbsoluteUri : "";
+        }
+
+        static string ResolveUrl(string url, string basis)
+        {
+            Uri result;
+            if (!string.IsNullOrEmpty(basis) && Uri.TryCreate(new Uri(basis, UriKind.Absolute), url, out result))
+                return result.AbsoluteUri;
+            return Uri.TryCreate(url, UriKind.Absolute, out result) ? result.AbsoluteUri : "";
         }
 
         void Fetch(int id, string url, string method, string body)

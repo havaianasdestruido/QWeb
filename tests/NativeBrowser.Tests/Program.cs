@@ -35,6 +35,14 @@ class Program
             runtime.Execute("let el = document.createElement('span'); el.classList.add('added'); document.body.appendChild(el);");
             Check(doc.Body.FirstDescendant("span")?.HasClass("added") == true, "create and append");
             Check(changes > 0, "mutation notification");
+            runtime.Execute("document.title = new URL('/path?q=test', 'https://example.com/').hostname + ':' + new URLSearchParams({q:'a b'}).toString();");
+            Check(doc.Title == "example.com:q=a+b", "URL polyfills");
+            runtime.Execute("document.title = String(new TextDecoder().decode(new TextEncoder().encode('hello')));");
+            Check(doc.Title == "hello", "UTF-8 polyfills");
+            runtime.Execute("p.dataset.exampleValue = 'ok'; document.title = p.closest('body') && p.dataset.exampleValue;");
+            Check(doc.Title == "ok", "DOM conveniences");
+            runtime.Execute("document.title = atob(btoa('hello')) + ':' + document.querySelector('body > p').id;");
+            Check(doc.Title == "hello:p", "base64 and child selector");
             runtime.Execute("p.style.backgroundColor = 'red';");
             Check(doc.GetElementById("p").GetAttribute("style").Contains("background-color:red"), "style mutation");
             runtime.Execute("fetch('data:text/plain,hello').then(r => r.text()).then(t => document.title = t);");
