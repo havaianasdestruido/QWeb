@@ -424,10 +424,11 @@ namespace NativeBrowser.Browsing
                 {
                     linked.CancelAfter(15000);
                     FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, linked.Token);
+                    if (r.Status >= 400) { System.Diagnostics.Trace.WriteLine("[Script] HTTP " + r.Status + " " + u); return null; }
                     return new CssSource { Text = Fetcher.Decode(r.Data, r.Charset), Base = r.FinalUri };
                 }
             }
-            catch (Exception) { return null; }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("[Script] " + u + " " + ex.Message); return null; }
         }
 
         static async Task<ScriptSource> FetchScriptAsync(Uri u, Uri referrer, bool deferred, bool module, CancellationToken ct)

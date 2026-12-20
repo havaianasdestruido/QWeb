@@ -19,6 +19,7 @@ namespace NativeBrowser.Browsing
         public byte[] Body;
         public string ContentType;
         public Uri Referrer;
+        public Action<long, long, int> Progress;
     }
 
     public sealed class FetchResult
@@ -174,11 +175,19 @@ namespace NativeBrowser.Browsing
                 {
                     var buf = new byte[16384];
                     int n;
+                    var progressClock = System.Diagnostics.Stopwatch.StartNew();
+                    long lastProgress = -100;
                     while ((n = rs.Read(buf, 0, buf.Length)) > 0)
                     {
                         ms.Write(buf, 0, n);
+                        if (req.Progress != null && progressClock.ElapsedMilliseconds - lastProgress >= 50)
+                        {
+                            lastProgress = progressClock.ElapsedMilliseconds;
+                            req.Progress(ms.Length, resp.ContentLength, (int)resp.StatusCode);
+                        }
                         if (ms.Length > MaxBytes) break;
                     }
+                    req.Progress?.Invoke(ms.Length, resp.ContentLength, (int)resp.StatusCode);
                     ct.ThrowIfCancellationRequested();
                     string ctype = resp.ContentType ?? "";
                     var res = new FetchResult

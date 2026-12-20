@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -22,6 +23,9 @@ namespace NativeBrowser.Browsing
         readonly Timer pump = new Timer { Interval = 30 };
         Action pollModule;
         readonly Dictionary<int, Task<FetchResult>> requests = new Dictionary<int, Task<FetchResult>>();
+        readonly Dictionary<int, CancellationTokenSource> requestTokens = new Dictionary<int, CancellationTokenSource>();
+        readonly HashSet<int> binaryRequests = new HashSet<int>();
+        readonly ConcurrentQueue<Tuple<int, long, long, int>> progress = new ConcurrentQueue<Tuple<int, long, long, int>>();
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         readonly Uri baseUri;
         readonly Action<Uri> navigate;
@@ -44,7 +48,7 @@ namespace NativeBrowser.Browsing
             });
             pump.Tick += (s, e) =>
             {
-                try { engine.Advanced.ProcessTasks(); pollModule?.Invoke(); CompleteRequests(); }
+                try { engine.Advanced.ProcessTasks(); pollModule?.Invoke(); CompleteProgress(); CompleteRequests(); }
                 catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
             };
             engine.SetValue("__dom", new Func<string, int, string, string, string>(dom.Call));
@@ -57,6 +61,15 @@ namespace NativeBrowser.Browsing
             engine.SetValue("__navigate", new Action<string>(Navigate));
             engine.SetValue("__storage", new Func<string, string, string, string>(Storage));
             engine.SetValue("__fetch", new Action<int, string, string, string>(Fetch));
+            engine.SetValue("__abortFetch", new Action<int>(id =>
+            {
+                if (requestTokens.TryGetValue(id, out var token)) token.Cancel();
+            }));
+            engine.SetValue("__fetchBinary", new Action<int, string, string, string>((id, url, method, body) =>
+            {
+                binaryRequests.Add(id);
+                Fetch(id, url, method, body);
+            }));
             using (Stream stream = typeof(ScriptRuntime).Assembly.GetManifestResourceStream("NativeBrowser.Browsing.BrowserDom.js"))
             using (var reader = new StreamReader(stream))
                 engine.Execute(reader.ReadToEnd());
@@ -79,6 +92,7 @@ namespace NativeBrowser.Browsing
         public void Execute(string source)
         {
             try { engine.Execute(source); }
+            catch (Jint.Runtime.JavaScriptException ex) { Trace.WriteLine("[JavaScript] " + ex.GetJavaScriptErrorString()); }
             catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
         }
 
@@ -187,12 +201,22 @@ namespace NativeBrowser.Browsing
                 requests[id] = Task.FromException<FetchResult>(new InvalidOperationException("Invalid URL"));
                 return;
             }
+            var token = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            requestTokens[id] = token;
             requests[id] = Fetcher.FetchAsync(new NavRequest
             {
                 Uri = uri, Method = method, Referrer = baseUri,
                 Body = body.Length == 0 ? null : Encoding.UTF8.GetBytes(body),
-                ContentType = "text/plain;charset=UTF-8"
-            }, lifetime.Token);
+                ContentType = "text/plain;charset=UTF-8",
+                Progress = binaryRequests.Contains(id) ? (Action<long, long, int>)((loaded, total, status) =>
+                    progress.Enqueue(Tuple.Create(id, loaded, total, status))) : null
+            }, token.Token);
+        }
+
+        void CompleteProgress()
+        {
+            while (progress.TryDequeue(out var item))
+                engine.Invoke("__xhrProgress", item.Item1, item.Item2, item.Item3, item.Item4);
         }
 
         void CompleteRequests()
@@ -201,12 +225,19 @@ namespace NativeBrowser.Browsing
             {
                 Task<FetchResult> task = requests[id];
                 requests.Remove(id);
+                if (requestTokens.TryGetValue(id, out var token)) { requestTokens.Remove(id); token.Dispose(); }
                 try
                 {
                     FetchResult result = task.GetAwaiter().GetResult();
-                    engine.Invoke("__fetchDone", id, result.Status, Fetcher.Decode(result.Data, result.Charset), result.FinalUri.AbsoluteUri);
+                    if (binaryRequests.Remove(id))
+                        engine.Invoke("__fetchBinaryDone", id, result.Status, Convert.ToBase64String(result.Data), result.FinalUri.AbsoluteUri);
+                    else engine.Invoke("__fetchDone", id, result.Status, Fetcher.Decode(result.Data, result.Charset), result.FinalUri.AbsoluteUri);
                 }
-                catch (Exception) { engine.Invoke("__fetchDone", id, 0, "", ""); }
+                catch (Exception)
+                {
+                    if (binaryRequests.Remove(id)) engine.Invoke("__fetchBinaryDone", id, 0, "", "");
+                    else engine.Invoke("__fetchDone", id, 0, "", "");
+                }
             }
         }
 
@@ -216,6 +247,8 @@ namespace NativeBrowser.Browsing
             disposed = true;
             active = false;
             lifetime.Cancel();
+            foreach (var token in requestTokens.Values) token.Dispose();
+            requestTokens.Clear();
             lifetime.Dispose();
             pump.Dispose();
             foreach (Timer timer in timers.Values) timer.Dispose();
