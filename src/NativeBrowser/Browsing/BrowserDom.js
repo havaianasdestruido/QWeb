@@ -80,7 +80,7 @@ class Node extends EventTarget {
     constructor(id) { super(); this.__id = id; }
     get nodeType() { return Number(__call("type", this.__id)); }
     get tagName() { return __call("tag", this.__id); }
-    get nodeName() { return this.nodeType === 3 ? "#text" : this.nodeType === 9 ? "#document" : this.tagName; }
+    get nodeName() { return this.nodeType === 3 ? "#text" : this.nodeType === 9 ? "#document" : this.nodeType === 11 ? "#document-fragment" : this.tagName; }
     get parentNode() { return __wrap(__call("parent", this.__id)); }
     get parentElement() { let p = this.parentNode; return p && p.nodeType === 1 ? p : null; }
     get ownerDocument() { return this.nodeType === 9 ? null : document; }
@@ -92,6 +92,10 @@ class Node extends EventTarget {
     get firstElementChild() { return this.children[0] || null; }
     get lastElementChild() { let c = this.children; return c[c.length - 1] || null; }
     get nextElementSibling() { let n = this.nextSibling; while (n && n.nodeType !== 1) n = n.nextSibling; return n; }
+    get previousElementSibling() { let n = this.previousSibling; while (n && n.nodeType !== 1) n = n.previousSibling; return n; }
+    get childElementCount() { return this.children.length; }
+    hasChildNodes() { return this.childNodes.length !== 0; }
+    getRootNode() { let n = this; while (n.parentNode) n = n.parentNode; return n; }
     get nextSibling() {
         let c = this.parentNode && this.parentNode.childNodes;
         return c ? c[c.indexOf(this) + 1] || null : null;
@@ -135,6 +139,16 @@ class Node extends EventTarget {
     get classList() {
         let el = this, read = () => el.className.split(/\s+/).filter(Boolean);
         return {
+            get length() { return read().length; },
+            get value() { return el.className; },
+            set value(v) { el.className = v; },
+            item: i => read()[i] || null,
+            [Symbol.iterator]: () => read()[Symbol.iterator](),
+            forEach: (fn, self) => read().forEach((v, i) => fn.call(self, v, i, el.classList)),
+            replace: (old, next) => {
+                if (!read().includes(old)) return false;
+                el.className = [...new Set(read().map(x => x === old ? next : x))].join(" "); return true;
+            },
             contains: x => read().includes(x),
             add: (...xs) => { el.className = [...new Set(read().concat(xs))].join(" "); },
             remove: (...xs) => { el.className = read().filter(x => !xs.includes(x)).join(" "); },
@@ -186,6 +200,16 @@ class Node extends EventTarget {
     appendChild(n) { __call("insert", this.__id, n.__id, -1); return n; }
     insertBefore(n, before) { __call("insert", this.__id, n.__id, before ? before.__id : -1); return n; }
     removeChild(n) { if (n.parentNode === this) __call("remove", n.__id); return n; }
+    replaceChild(n, old) { if (old.parentNode === this && n !== old) { this.insertBefore(n, old); this.removeChild(old); } return old; }
+    before(...nodes) { let p = this.parentNode; if (p) for (let n of nodes) p.insertBefore(n instanceof Node ? n : document.createTextNode(n), this); }
+    after(...nodes) { let p = this.parentNode, next = this.nextSibling; if (p) for (let n of nodes) p.insertBefore(n instanceof Node ? n : document.createTextNode(n), next); }
+    replaceWith(...nodes) { if (this.parentNode) { this.before(...nodes); if (!nodes.includes(this)) this.remove(); } }
+    getAttributeNames() { let s = __call("attrs", this.__id); return s ? s.split(",") : []; }
+    toggleAttribute(name, force) {
+        let has = this.hasAttribute(name), want = force === undefined ? !has : !!force;
+        if (want && !has) this.setAttribute(name, ""); else if (!want && has) this.removeAttribute(name);
+        return want;
+    }
     remove() { __call("remove", this.__id); }
     focus() { __active = this; __call("focus", this.__id); }
     querySelectorAll(s) { return __list(__call("query", this.__id, s)); }
@@ -207,6 +231,7 @@ class Document extends Node {
     set title(v) { __call("titleSet", 0, v); }
     createElement(tag) { return __wrap(__call("create", 0, tag)); }
     createTextNode(text) { return __wrap(__call("text", 0, text)); }
+    createDocumentFragment() { return __wrap(__call("fragment", 0)); }
     getElementById(id) { return __wrap(__call("byId", 0, id)); }
 }
 var document = __wrap(0);
@@ -266,6 +291,10 @@ function __fetchDone(id, status, body, url) {
 
 // Standard browser conveniences for scripts running in the native document.
 window.Node = Node;
+for (let [name, value] of Object.entries({ELEMENT_NODE:1, TEXT_NODE:3, DOCUMENT_NODE:9, DOCUMENT_FRAGMENT_NODE:11})) {
+    Object.defineProperty(Node, name, {value});
+    Object.defineProperty(Node.prototype, name, {value});
+}
 window.Element = Node;
 window.HTMLElement = Node;
 window.Document = Document;

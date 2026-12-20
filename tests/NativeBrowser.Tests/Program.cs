@@ -84,6 +84,10 @@ class Program
             Check(doc.GetElementById("p").TextContent() == "Clicked", "event handler");
             runtime.Execute("let el = document.createElement('span'); el.classList.add('added'); document.body.appendChild(el);");
             Check(doc.Body.FirstDescendant("span")?.HasClass("added") == true, "create and append");
+            runtime.Execute("let frag = document.createDocumentFragment(); let one = document.createElement('i'); let two = document.createElement('b'); frag.append(one, two); document.body.appendChild(frag); one.classList.add('old'); one.classList.replace('old', 'new');");
+            Check(doc.Body.FirstDescendant("i")?.HasClass("new") == true && doc.Body.FirstDescendant("b") != null, "fragment insertion and tokens");
+            runtime.Execute("if (frag.childNodes.length !== 0) throw Error('fragment not drained'); two.replaceWith(document.createTextNode('replacement'));");
+            Check(doc.Body.FirstDescendant("b") == null, "node replacement");
             Check(changes > 0, "mutation notification");
             runtime.Execute("document.title = new URL('/path?q=test', 'https://example.com/').hostname + ':' + new URLSearchParams({q:'a b'}).toString();");
             Check(doc.Title == "example.com:q=a+b", "URL polyfills");

@@ -83,9 +83,10 @@ namespace NativeBrowser.Browsing
                 case "head": return Id(doc.Head).ToString();
                 case "body": return Id(doc.Body).ToString();
                 case "create": return Id(new DomElement(a)).ToString();
+                case "fragment": return Id(new DomElement("#document-fragment")).ToString();
                 case "text": return Id(new DomText(a)).ToString();
                 case "clone": return node == null ? "-1" : Id(Clone(node, a == "true")).ToString();
-                case "type": return node is DomText ? "3" : node == doc.Root ? "9" : "1";
+                case "type": return node is DomText ? "3" : node == doc.Root ? "9" : el?.TagName == "#document-fragment" ? "11" : "1";
                 case "tag": return el == null ? "" : el.TagName.ToUpperInvariant();
                 case "parent": return Id(node?.Parent).ToString();
                 case "children": return el == null ? "" : Children(el);
@@ -129,6 +130,20 @@ namespace NativeBrowser.Browsing
                     if (el == null || !int.TryParse(a, out childId) || childId < 0 || childId >= nodes.Count) break;
                     DomNode childNode = nodes[childId];
                     for (DomElement p = el; p != null; p = p.Parent) if (p == childNode) return "false";
+                    if (childNode is DomElement fragment && fragment.TagName == "#document-fragment")
+                    {
+                        int fragmentBefore;
+                        int fragmentPos = int.TryParse(b, out fragmentBefore) && fragmentBefore >= 0 && fragmentBefore < nodes.Count
+                            ? el.Children.IndexOf(nodes[fragmentBefore]) : -1;
+                        foreach (DomNode item in fragment.Children.ToArray())
+                        {
+                            fragment.Children.Remove(item);
+                            item.Parent = el;
+                            if (fragmentPos < 0) el.Children.Add(item); else el.Children.Insert(fragmentPos++, item);
+                        }
+                        changed();
+                        break;
+                    }
                     if (childNode.Parent != null) childNode.Parent.Children.Remove(childNode);
                     int before;
                     int pos = int.TryParse(b, out before) && before >= 0 && before < nodes.Count
