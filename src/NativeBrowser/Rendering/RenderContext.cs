@@ -17,6 +17,7 @@ namespace NativeBrowser.Rendering
         public Func<Uri, bool> ImageFailed;
         public Action<DomElement, Uri, Keys> LinkClicked;
         public Action<DomElement, DomElement> FormSubmitted;
+        public Func<DomElement, string, bool> Dispatch;
         public Action<DomElement> FormReset;
         public Action<string> HoverText;
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -21,6 +22,7 @@ namespace NativeBrowser.Browsing
     public sealed class NativeWebView : Panel
     {
         sealed class CssSource { public string Text; public Uri Base; }
+        sealed class ScriptSource { public string Text; public bool Deferred; }
 
         sealed class PageData
         {
@@ -33,6 +35,8 @@ namespace NativeBrowser.Browsing
             public string Fragment;
             public FormState Form = new FormState();
             public bool HasMedia;
+            public List<ScriptSource> Scripts = new List<ScriptSource>();
+            public ScriptRuntime Runtime;
             public Dictionary<string, Image> Preloaded = new Dictionary<string, Image>();
         }
 
@@ -63,6 +67,8 @@ namespace NativeBrowser.Browsing
         readonly SemaphoreSlim imgSem = new SemaphoreSlim(6);
         readonly System.Windows.Forms.Timer relayoutTimer = new System.Windows.Forms.Timer { Interval = 150 };
         readonly System.Windows.Forms.Timer refreshTimer = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer scriptTimer = new System.Windows.Forms.Timer { Interval = 50 };
+        readonly HashSet<PageData> scriptPages = new HashSet<PageData>();
 
         public Uri Url { get; private set; }
         public string DocumentTitle { get; private set; }
@@ -89,6 +95,19 @@ namespace NativeBrowser.Browsing
             SetStyle(ControlStyles.Selectable, true);
             relayoutTimer.Tick += (s, e) => { relayoutTimer.Stop(); Render(ScrollY); };
             refreshTimer.Tick += (s, e) => refreshTimer.Stop();
+            scriptTimer.Tick += (s, e) =>
+            {
+                scriptTimer.Stop();
+                if (page == null) return;
+                page.Title = string.IsNullOrEmpty(page.Doc.Title) ? page.FinalUri.AbsoluteUri : page.Doc.Title;
+                if (DocumentTitle != page.Title)
+                {
+                    DocumentTitle = page.Title;
+                    TitleChanged?.Invoke(this, page.Title);
+                }
+                StyleEngine.Apply(page.Doc, page.Sheets);
+                Render(ScrollY);
+            };
             ContextMenuStrip = BuildMenu();
             Url = new Uri("about:blank");
             DocumentTitle = "";
@@ -102,6 +121,8 @@ namespace NativeBrowser.Browsing
                 imgCts.Cancel();
                 relayoutTimer.Dispose();
                 refreshTimer.Dispose();
+                scriptTimer.Dispose();
+                foreach (PageData p in scriptPages) p.Runtime.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -313,10 +334,24 @@ namespace NativeBrowser.Browsing
             if (req.Uri.IsAbsoluteUri && !string.IsNullOrEmpty(req.Uri.Fragment)) p.Fragment = req.Uri.Fragment.TrimStart('#');
 
             var order = new List<object>();
+            var scripts = new List<Task<ScriptSource>>();
             int linkCount = 0;
             foreach (DomElement el in doc.Root.Descendants())
             {
-                if (el.TagName == "style" && !PrintOnly(el.GetAttribute("media")))
+                if (el.TagName == "script")
+                {
+                    string type = (el.GetAttribute("type") ?? "").Trim().ToLowerInvariant();
+                    if (type != "" && type != "text/javascript" && type != "application/javascript") continue;
+                    string src = el.GetAttribute("src");
+                    bool deferred = el.HasAttribute("defer") && src != null;
+                    Uri u;
+                    if (src != null && Uri.TryCreate(doc.BaseUri, src, out u) &&
+                        (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "file" || u.Scheme == "data"))
+                        scripts.Add(FetchScriptAsync(u, baseUri, deferred, ct));
+                    else if (src == null)
+                        scripts.Add(Task.FromResult(new ScriptSource { Text = el.TextContent() }));
+                }
+                else if (el.TagName == "style" && !PrintOnly(el.GetAttribute("media")))
                     order.Add(new CssSource { Text = el.TextContent(), Base = doc.BaseUri });
                 else if (el.TagName == "link" && linkCount < 24 && (el.GetAttribute("rel") ?? "").ToLowerInvariant().Contains("stylesheet") && !PrintOnly(el.GetAttribute("media")))
                 {
@@ -334,6 +369,11 @@ namespace NativeBrowser.Browsing
                 var task = o as Task<CssSource>;
                 CssSource src = task != null ? await task : (CssSource)o;
                 if (src != null && !string.IsNullOrEmpty(src.Text)) p.Sources.Add(src);
+            }
+            foreach (Task<ScriptSource> task in scripts)
+            {
+                ScriptSource script = await task;
+                if (script != null) p.Scripts.Add(script);
             }
             ct.ThrowIfCancellationRequested();
 
@@ -367,8 +407,24 @@ namespace NativeBrowser.Browsing
             catch (Exception) { return null; }
         }
 
+        static async Task<ScriptSource> FetchScriptAsync(Uri u, Uri referrer, bool deferred, CancellationToken ct)
+        {
+            try
+            {
+                using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    linked.CancelAfter(15000);
+                    FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, linked.Token);
+                    return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), Deferred = deferred };
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
         void ShowPage(PageData p, int kind, HistoryItem target, int scrollY)
         {
+            page?.Runtime?.Deactivate();
+            scriptTimer.Stop();
             page = p;
             docGen++;
             Dictionary<string, Image> old = images;
@@ -404,6 +460,27 @@ namespace NativeBrowser.Browsing
                 history[index].Uri = shown;
             }
             for (int i = 0; i < index - 8; i++) history[i].Page = null;
+
+            if (p.Runtime == null)
+            {
+                p.Runtime = new ScriptRuntime(p.Doc, p.Form, () =>
+                {
+                    if (page == p && !IsDisposed) { scriptTimer.Stop(); scriptTimer.Start(); }
+                });
+                scriptPages.Add(p);
+                p.Runtime.Activate();
+                foreach (ScriptSource script in p.Scripts.OrderBy(s => s.Deferred)) p.Runtime.Execute(script.Text);
+                p.Runtime.Ready();
+                p.Title = string.IsNullOrEmpty(p.Doc.Title) ? shown.AbsoluteUri : p.Doc.Title;
+                DocumentTitle = p.Title;
+                StyleEngine.Apply(p.Doc, p.Sheets);
+            }
+            else p.Runtime.Activate();
+            foreach (PageData stale in scriptPages.Where(s => !history.Any(h => h.Page == s)).ToList())
+            {
+                stale.Runtime.Dispose();
+                scriptPages.Remove(stale);
+            }
 
             Render(scrollY);
             if (!string.IsNullOrEmpty(p.Fragment) && kind != 1) ScrollToAnchor(p.Fragment);
@@ -558,6 +635,7 @@ namespace NativeBrowser.Browsing
                 Doc = page.Doc,
                 BaseUri = page.Doc.BaseUri,
                 Form = page.Form,
+                Dispatch = (el, type) => page?.Runtime?.Dispatch(el, type) ?? true,
                 Zoom = zoom,
                 GetImage = GetImage,
                 ImageFailed = u => failed.Contains(ImageKey(u)),
@@ -622,8 +700,13 @@ namespace NativeBrowser.Browsing
 
         void OnLinkClicked(DomElement a, Uri target, Keys mods)
         {
+            if (page?.Runtime != null && !page.Runtime.Dispatch(a, "click")) return;
             string scheme = target.IsAbsoluteUri ? target.Scheme : "";
-            if (scheme == "javascript") { SetStatus("JavaScript is not supported by this browser."); return; }
+            if (scheme == "javascript")
+            {
+                page?.Runtime?.Execute(Uri.UnescapeDataString(target.OriginalString.Substring(11)));
+                return;
+            }
             if (scheme == "mailto" || scheme == "tel")
             {
                 try { Process.Start(target.ToString()); } catch (Exception) { }
@@ -637,13 +720,14 @@ namespace NativeBrowser.Browsing
         void SubmitForm(DomElement form, DomElement submitter)
         {
             if (page == null) return;
+            if (!page.Runtime.Dispatch(form, "submit")) return;
             var data = FormSupport.Collect(form, submitter, page.Form);
             string action = (submitter != null ? submitter.GetAttribute("formaction") : null) ?? form.GetAttribute("action");
             Uri target;
             Uri baseUri = page.Doc.BaseUri;
             if (string.IsNullOrWhiteSpace(action)) target = new Uri(page.FinalUri.GetLeftPart(UriPartial.Path) + (string.IsNullOrEmpty(page.FinalUri.Query) ? "" : page.FinalUri.Query));
             else if (!Uri.TryCreate(baseUri, action.Trim(), out target)) return;
-            if (target.Scheme == "javascript") { SetStatus("JavaScript is not supported by this browser."); return; }
+            if (target.Scheme == "javascript") { page.Runtime.Execute(Uri.UnescapeDataString(target.OriginalString.Substring(11))); return; }
             string method = ((submitter != null ? submitter.GetAttribute("formmethod") : null) ?? form.GetAttribute("method") ?? "get").ToLowerInvariant();
             string q = FormSupport.Encode(data);
             if (method == "post")

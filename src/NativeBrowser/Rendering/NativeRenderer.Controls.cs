@@ -171,6 +171,7 @@ namespace NativeBrowser.Rendering
             btn.Size = Fit(e, natW, natH, availW);
             btn.Click += (s, a) =>
             {
+                if (!ctx.Dispatch(e, "click")) return;
                 DomElement form = FormSupport.FormOf(e);
                 if (form == null) return;
                 if (type == "submit") ctx.FormSubmitted(form, e);
@@ -198,7 +199,8 @@ namespace NativeBrowser.Rendering
             string ph = e.GetAttribute("placeholder");
             if (!string.IsNullOrEmpty(ph))
                 tb.HandleCreated += (s, a) => SendMessage(tb.Handle, EM_SETCUEBANNER, IntPtr.Zero, ph);
-            tb.TextChanged += (s, a) => ctx.Form.SetText(e, tb.Text);
+            tb.TextChanged += (s, a) => { ctx.Form.SetText(e, tb.Text); ctx.Dispatch(e, "input"); };
+            tb.Leave += (s, a) => ctx.Dispatch(e, "change");
             tb.KeyDown += (s, a) =>
             {
                 if (a.KeyCode != Keys.Enter) return;
@@ -221,7 +223,8 @@ namespace NativeBrowser.Rendering
             if (bg.HasValue) tb.BackColor = bg.Value;
             int cols = Math.Max(1, AttrInt(e, "cols", 20)), rows = Math.Max(1, AttrInt(e, "rows", 2));
             tb.Size = Fit(e, Measure("0000000000", f) / 10 * cols + SystemInformation.VerticalScrollBarWidth + 6, rows * f.Height + 8, availW);
-            tb.TextChanged += (s, a) => ctx.Form.SetText(e, tb.Text);
+            tb.TextChanged += (s, a) => { ctx.Form.SetText(e, tb.Text); ctx.Dispatch(e, "input"); };
+            tb.Leave += (s, a) => ctx.Dispatch(e, "change");
             return tb;
         }
 
@@ -238,13 +241,14 @@ namespace NativeBrowser.Rendering
                     if (updatingRadio) return;
                     ctx.Form.SetChecked(e, rb.Checked);
                     if (rb.Checked) UncheckOthers(e);
+                    ctx.Dispatch(e, "change");
                 };
                 c = rb;
             }
             else
             {
                 var cb = new CheckBox { FlatStyle = FlatStyle.System, AutoSize = false, Checked = state };
-                cb.CheckedChanged += (s, a) => ctx.Form.SetChecked(e, cb.Checked);
+                cb.CheckedChanged += (s, a) => { ctx.Form.SetChecked(e, cb.Checked); ctx.Dispatch(e, "change"); };
                 c = cb;
             }
             c.Enabled = !e.HasAttribute("disabled");
@@ -285,7 +289,7 @@ namespace NativeBrowser.Rendering
                 if (sel.Count > 0 && sel[0] < cb.Items.Count) cb.SelectedIndex = sel[0];
                 cb.Width = Fit(e, maxW + SystemInformation.VerticalScrollBarWidth + 12, cb.Height, availW).Width;
                 cb.DropDownWidth = Math.Max(cb.Width, maxW + SystemInformation.VerticalScrollBarWidth + 8);
-                cb.SelectedIndexChanged += (s, a) => ctx.Form.SetSelection(e, new List<int> { cb.SelectedIndex });
+                cb.SelectedIndexChanged += (s, a) => { ctx.Form.SetSelection(e, new List<int> { cb.SelectedIndex }); ctx.Dispatch(e, "change"); };
                 return cb;
             }
             var lb = new ListBox { Font = f, SelectionMode = multi ? SelectionMode.MultiExtended : SelectionMode.One, IntegralHeight = false, Enabled = enabled };
@@ -297,6 +301,7 @@ namespace NativeBrowser.Rendering
                 var l = new List<int>();
                 foreach (int i in lb.SelectedIndices) l.Add(i);
                 ctx.Form.SetSelection(e, l);
+                ctx.Dispatch(e, "change");
             };
             return lb;
         }
