@@ -25,6 +25,7 @@ namespace NativeBrowser.Browsing
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         readonly Uri baseUri;
         bool active;
+        bool disposed;
 
         public ScriptRuntime(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null, Action titleChanged = null)
         {
@@ -170,6 +171,8 @@ namespace NativeBrowser.Browsing
 
         public void Dispose()
         {
+            if (disposed) return;
+            disposed = true;
             active = false;
             lifetime.Cancel();
             lifetime.Dispose();

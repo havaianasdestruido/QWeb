@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
 using NativeBrowser.Browsing;
@@ -13,8 +14,9 @@ class Program
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        if (Array.IndexOf(args, "--render") >= 0) { RenderSite(); return; }
         var doc = HtmlParser.Parse("<html><head><title>Before</title></head><body><button id='b'>Go</button><p id='p'>Old</p></body></html>");
         int changes = 0;
         using (var runtime = new ScriptRuntime(doc, new FormState(), () => changes++))
@@ -44,5 +46,33 @@ class Program
             Check(done && doc.Title == "42", "module import");
         }
         Console.WriteLine("JavaScript DOM checks passed.");
+    }
+
+    static void RenderSite()
+    {
+        using (var form = new Form { ClientSize = new Size(1280, 800) })
+        using (var view = new NativeWebView { Dock = DockStyle.Fill })
+        using (var timeout = new System.Windows.Forms.Timer { Interval = 60000 })
+        {
+            form.Controls.Add(view);
+            timeout.Tick += (s, e) => { Environment.ExitCode = 1; form.Close(); };
+            view.Navigated += (s, e) =>
+            {
+                var settle = new System.Windows.Forms.Timer { Interval = 1500 };
+                settle.Tick += (sender, args) =>
+                {
+                    settle.Dispose();
+                    using (var bitmap = new Bitmap(view.Width, view.Height))
+                    {
+                        view.DrawToBitmap(bitmap, view.ClientRectangle);
+                        bitmap.Save("native-render.png");
+                    }
+                    form.Close();
+                };
+                settle.Start();
+            };
+            form.Shown += (s, e) => { timeout.Start(); view.Navigate("https://havaianasdestruido.github.io/"); };
+            Application.Run(form);
+        }
     }
 }
