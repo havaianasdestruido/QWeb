@@ -73,6 +73,7 @@ namespace NativeBrowser.Browsing
                 case "parent": return Id(node?.Parent).ToString();
                 case "children": return el == null ? "" : Children(el);
                 case "get": return el?.GetAttribute(a);
+                case "style": return el != null && el.Style.ContainsKey(a) ? el.Style[a] : "";
                 case "attrs": return el == null ? "" : string.Join(",", el.Attributes.Keys);
                 case "set":
                     if (el != null) { el.Attributes[a.ToLowerInvariant()] = b; changed(); }

@@ -22,7 +22,7 @@ namespace NativeBrowser.Browsing
     public sealed class NativeWebView : Panel
     {
         sealed class CssSource { public string Text; public Uri Base; }
-        sealed class ScriptSource { public string Text; public bool Deferred; }
+        sealed class ScriptSource { public string Text; public bool Deferred; public string ModuleUrl; }
 
         sealed class PageData
         {
@@ -341,15 +341,20 @@ namespace NativeBrowser.Browsing
                 if (el.TagName == "script")
                 {
                     string type = (el.GetAttribute("type") ?? "").Trim().ToLowerInvariant();
-                    if (type != "" && type != "text/javascript" && type != "application/javascript") continue;
+                    bool module = type == "module";
+                    if (!module && type != "" && type != "text/javascript" && type != "application/javascript") continue;
                     string src = el.GetAttribute("src");
-                    bool deferred = el.HasAttribute("defer") && src != null;
+                    bool deferred = module || (el.HasAttribute("defer") && src != null);
                     Uri u;
                     if (src != null && Uri.TryCreate(doc.BaseUri, src, out u) &&
                         (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "file" || u.Scheme == "data"))
-                        scripts.Add(FetchScriptAsync(u, baseUri, deferred, ct));
+                        scripts.Add(FetchScriptAsync(u, baseUri, deferred, module, ct));
                     else if (src == null)
-                        scripts.Add(Task.FromResult(new ScriptSource { Text = el.TextContent() }));
+                        scripts.Add(Task.FromResult(new ScriptSource
+                        {
+                            Text = el.TextContent(), Deferred = deferred,
+                            ModuleUrl = module ? new UriBuilder(doc.BaseUri) { Fragment = "inline-module-" + scripts.Count }.Uri.AbsoluteUri : null
+                        }));
                 }
                 else if (el.TagName == "style" && !PrintOnly(el.GetAttribute("media")))
                     order.Add(new CssSource { Text = el.TextContent(), Base = doc.BaseUri });
@@ -407,7 +412,7 @@ namespace NativeBrowser.Browsing
             catch (Exception) { return null; }
         }
 
-        static async Task<ScriptSource> FetchScriptAsync(Uri u, Uri referrer, bool deferred, CancellationToken ct)
+        static async Task<ScriptSource> FetchScriptAsync(Uri u, Uri referrer, bool deferred, bool module, CancellationToken ct)
         {
             try
             {
@@ -415,7 +420,7 @@ namespace NativeBrowser.Browsing
                 {
                     linked.CancelAfter(15000);
                     FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, linked.Token);
-                    return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), Deferred = deferred };
+                    return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), Deferred = deferred, ModuleUrl = module ? u.AbsoluteUri : null };
                 }
             }
             catch (Exception) { return null; }
@@ -469,8 +474,7 @@ namespace NativeBrowser.Browsing
                 });
                 scriptPages.Add(p);
                 p.Runtime.Activate();
-                foreach (ScriptSource script in p.Scripts.OrderBy(s => s.Deferred)) p.Runtime.Execute(script.Text);
-                p.Runtime.Ready();
+                RunScripts(p);
                 p.Title = string.IsNullOrEmpty(p.Doc.Title) ? shown.AbsoluteUri : p.Doc.Title;
                 DocumentTitle = p.Title;
                 StyleEngine.Apply(p.Doc, p.Sheets);
@@ -490,6 +494,30 @@ namespace NativeBrowser.Browsing
             Navigated?.Invoke(this, EventArgs.Empty);
             var ignore = LoadFaviconAsync(p, docGen);
             ScheduleMetaRefresh(p);
+        }
+
+        void RunScripts(PageData p)
+        {
+            var scripts = new Queue<ScriptSource>(p.Scripts.OrderBy(s => s.Deferred));
+            Action next = null;
+            next = () =>
+            {
+                if (page != p || IsDisposed) return;
+                while (scripts.Count > 0)
+                {
+                    ScriptSource script = scripts.Dequeue();
+                    if (script.ModuleUrl != null)
+                    {
+                        p.Runtime.ExecuteModule(script.ModuleUrl, script.Text, next);
+                        return;
+                    }
+                    p.Runtime.Execute(script.Text);
+                }
+                p.Runtime.Ready();
+                scriptTimer.Stop();
+                scriptTimer.Start();
+            };
+            next();
         }
 
         void ScheduleMetaRefresh(PageData p)

@@ -107,6 +107,35 @@ class Node extends EventTarget {
             }
         };
     }
+    get style() {
+        let el = this;
+        let key = s => String(s).replace(/[A-Z]/g, c => "-" + c.toLowerCase());
+        let read = () => {
+            let result = new Map();
+            for (let part of (el.getAttribute("style") || "").split(";")) {
+                let i = part.indexOf(":");
+                if (i > 0) result.set(part.slice(0, i).trim().toLowerCase(), part.slice(i + 1).trim());
+            }
+            return result;
+        };
+        let set = (name, value) => {
+            let m = read();
+            if (value === "") m.delete(key(name)); else m.set(key(name), String(value));
+            el.setAttribute("style", [...m].map(([k,v]) => k + ":" + v).join(";"));
+        };
+        return new Proxy({
+            setProperty: set,
+            getPropertyValue: name => read().get(key(name)) || "",
+            removeProperty: name => { let old = read().get(key(name)) || ""; set(name, ""); return old; }
+        }, {
+            get: (obj, name) => name === "cssText" ? el.getAttribute("style") || "" :
+                name in obj ? obj[name] : read().get(key(name)) || "",
+            set: (obj, name, value) => {
+                if (name === "cssText") el.setAttribute("style", value); else set(name, value);
+                return true;
+            }
+        });
+    }
     appendChild(n) { __call("insert", this.__id, n.__id, -1); return n; }
     insertBefore(n, before) { __call("insert", this.__id, n.__id, before ? before.__id : -1); return n; }
     removeChild(n) { if (n.parentNode === this) __call("remove", n.__id); return n; }
@@ -185,4 +214,29 @@ function __tick(id, repeat) {
 }
 function __dispatch(id, type, bubbles, cancelable) {
     return __wrap(id).dispatchEvent(new Event(type, {bubbles, cancelable}));
+}
+function getComputedStyle(el) {
+    return new Proxy({getPropertyValue: name => __call("style", el.__id, name)}, {
+        get: (obj, name) => name in obj ? obj[name] :
+            __call("style", el.__id, String(name).replace(/[A-Z]/g, c => "-" + c.toLowerCase()))
+    });
+}
+var __fetchId = 0, __fetches = new Map();
+function fetch(url, options = {}) {
+    return new Promise((resolve, reject) => {
+        let id = ++__fetchId;
+        __fetches.set(id, {resolve, reject});
+        __fetch(id, String(url), String(options.method || "GET").toUpperCase(), String(options.body || ""));
+    });
+}
+function __fetchDone(id, status, body, url) {
+    let pending = __fetches.get(id);
+    if (!pending) return;
+    __fetches.delete(id);
+    if (!status) { pending.reject(new TypeError("Network request failed")); return; }
+    pending.resolve({
+        status, url, ok: status >= 200 && status < 300,
+        text: () => Promise.resolve(body),
+        json: () => Promise.resolve().then(() => JSON.parse(body))
+    });
 }

@@ -2,7 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Timer = System.Windows.Forms.Timer;
 using Jint;
 using NativeBrowser.Core;
 
@@ -13,16 +18,35 @@ namespace NativeBrowser.Browsing
         readonly Engine engine;
         readonly Dictionary<int, Timer> timers = new Dictionary<int, Timer>();
         readonly ScriptDom dom;
+        readonly ScriptModules modules;
+        readonly Timer pump = new Timer { Interval = 30 };
+        Action pollModule;
+        readonly Dictionary<int, Task<FetchResult>> requests = new Dictionary<int, Task<FetchResult>>();
+        readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+        readonly Uri baseUri;
         bool active;
 
         public ScriptRuntime(DomDocument document, FormState form, Action changed)
         {
             dom = new ScriptDom(document, form, changed);
-            engine = new Engine(options => options.TimeoutInterval(TimeSpan.FromSeconds(2)));
+            baseUri = document.BaseUri ?? new Uri("about:blank");
+            modules = new ScriptModules(baseUri);
+            engine = new Engine(options =>
+            {
+                options.TimeoutInterval(TimeSpan.FromSeconds(2));
+                options.EnableModules(modules);
+            });
+            pump.Tick += (s, e) =>
+            {
+                try { engine.Advanced.ProcessTasks(); pollModule?.Invoke(); CompleteRequests(); }
+                catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
+            };
             engine.SetValue("__dom", new Func<string, int, string, string, string>(dom.Call));
             engine.SetValue("__log", new Action<string>(s => Trace.WriteLine("[JavaScript] " + s)));
             engine.SetValue("__schedule", new Action<int, int, bool>(Schedule));
             engine.SetValue("__cancel", new Action<int>(Cancel));
+            engine.SetValue("__resolve", new Func<string, string>(Resolve));
+            engine.SetValue("__fetch", new Action<int, string, string, string>(Fetch));
             using (Stream stream = typeof(ScriptRuntime).Assembly.GetManifestResourceStream("NativeBrowser.Browsing.BrowserDom.js"))
             using (var reader = new StreamReader(stream))
                 engine.Execute(reader.ReadToEnd());
@@ -31,12 +55,14 @@ namespace NativeBrowser.Browsing
         public void Activate()
         {
             active = true;
+            pump.Start();
             foreach (Timer timer in timers.Values) timer.Start();
         }
 
         public void Deactivate()
         {
             active = false;
+            pump.Stop();
             foreach (Timer timer in timers.Values) timer.Stop();
         }
 
@@ -60,6 +86,29 @@ namespace NativeBrowser.Browsing
             Execute("document.dispatchEvent(new Event('DOMContentLoaded', {bubbles:true})); window.dispatchEvent(new Event('load'));");
         }
 
+        public void ExecuteModule(string url, string source, Action completed)
+        {
+            try
+            {
+                modules.Add(url, source);
+                var operation = engine.Modules.StartImport(url);
+                pollModule = () =>
+                {
+                    if (!operation.IsCompleted) return;
+                    pollModule = null;
+                    try { operation.GetResult(); }
+                    catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
+                    completed();
+                };
+                pollModule();
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine("[JavaScript] " + ex.Message);
+                completed();
+            }
+        }
+
         void Schedule(int id, int delay, bool repeat)
         {
             var timer = new Timer { Interval = Math.Max(1, delay) };
@@ -81,9 +130,50 @@ namespace NativeBrowser.Browsing
             timer.Dispose();
         }
 
+        string Resolve(string url)
+        {
+            Uri result;
+            return Uri.TryCreate(baseUri, url, out result) ? result.AbsoluteUri : "";
+        }
+
+        void Fetch(int id, string url, string method, string body)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(Resolve(url), UriKind.Absolute, out uri) ||
+                (uri.Scheme != "http" && uri.Scheme != "https" && uri.Scheme != "data" && uri.Scheme != "file"))
+            {
+                requests[id] = Task.FromException<FetchResult>(new InvalidOperationException("Invalid URL"));
+                return;
+            }
+            requests[id] = Fetcher.FetchAsync(new NavRequest
+            {
+                Uri = uri, Method = method, Referrer = baseUri,
+                Body = body.Length == 0 ? null : Encoding.UTF8.GetBytes(body),
+                ContentType = "text/plain;charset=UTF-8"
+            }, lifetime.Token);
+        }
+
+        void CompleteRequests()
+        {
+            foreach (int id in requests.Where(r => r.Value.IsCompleted).Select(r => r.Key).ToList())
+            {
+                Task<FetchResult> task = requests[id];
+                requests.Remove(id);
+                try
+                {
+                    FetchResult result = task.GetAwaiter().GetResult();
+                    engine.Invoke("__fetchDone", id, result.Status, Fetcher.Decode(result.Data, result.Charset), result.FinalUri.AbsoluteUri);
+                }
+                catch (Exception) { engine.Invoke("__fetchDone", id, 0, "", ""); }
+            }
+        }
+
         public void Dispose()
         {
             active = false;
+            lifetime.Cancel();
+            lifetime.Dispose();
+            pump.Dispose();
             foreach (Timer timer in timers.Values) timer.Dispose();
             timers.Clear();
             engine.Dispose();

@@ -1,4 +1,7 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Windows.Forms;
 using NativeBrowser.Browsing;
 using NativeBrowser.Core;
 
@@ -26,6 +29,19 @@ class Program
             runtime.Execute("let el = document.createElement('span'); el.classList.add('added'); document.body.appendChild(el);");
             Check(doc.Body.FirstDescendant("span")?.HasClass("added") == true, "create and append");
             Check(changes > 0, "mutation notification");
+            runtime.Execute("p.style.backgroundColor = 'red';");
+            Check(doc.GetElementById("p").GetAttribute("style").Contains("background-color:red"), "style mutation");
+            runtime.Execute("fetch('data:text/plain,hello').then(r => r.text()).then(t => document.title = t);");
+            var fetchWait = Stopwatch.StartNew();
+            while (doc.Title != "hello" && fetchWait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(10); }
+            Check(doc.Title == "hello", "fetch promise");
+            bool done = false;
+            runtime.ExecuteModule("https://example.test/main.js",
+                "import {value} from 'data:text/javascript,export%20const%20value%20%3D%2042'; document.title = String(value);",
+                () => done = true);
+            var wait = Stopwatch.StartNew();
+            while (!done && wait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(10); }
+            Check(done && doc.Title == "42", "module import");
         }
         Console.WriteLine("JavaScript DOM checks passed.");
     }
