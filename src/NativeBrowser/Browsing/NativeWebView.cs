@@ -719,6 +719,8 @@ namespace NativeBrowser.Browsing
         void Render(int scrollY)
         {
             if (page == null || IsDisposed || !IsHandleCreated || ClientSize.Width < 50) return;
+            DomElement focused = renderer?.FocusedElement();
+            int[] selection = renderer?.FocusSelection(focused) ?? new[] { -1, 0 };
             RestyleIfNeeded();
             int sbw = SystemInformation.VerticalScrollBarWidth;
             int fullW = ClientSize.Width + (VScroll ? sbw : 0);
@@ -756,6 +758,7 @@ namespace NativeBrowser.Browsing
             ResumeLayout(true);
             if (scrollY > 0) AutoScrollPosition = new Point(0, scrollY);
             renderer?.ScrollFixed(ScrollY);
+            renderer?.RestoreFocus(focused, selection[0], selection[1]);
         }
 
         // ------------------------------------------------------------------ interaction

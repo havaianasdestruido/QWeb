@@ -5,6 +5,8 @@ using System.Threading;
 using System.Windows.Forms;
 using NativeBrowser.Browsing;
 using NativeBrowser.Core;
+using NativeBrowser.Rendering;
+using System.Collections.Generic;
 
 class Program
 {
@@ -19,8 +21,23 @@ class Program
         if (Array.IndexOf(args, "--render") >= 0) { RenderSite(false); return; }
         if (Array.IndexOf(args, "--search") >= 0) { RenderSite(true); return; }
         Check(NativeWebView.ResolveInput("test").AbsoluteUri == "https://www.google.com/search?q=test", "Google search URL");
+        var implicitHead = HtmlParser.Parse("<title>Example</title><style>p{color:red}</style><p>Body</p>");
+        Check(implicitHead.Head.FirstDescendant("title") != null && implicitHead.Body.FirstDescendant("p") != null,
+            "implicit head and body");
         var noScript = HtmlParser.Parse("<noscript><meta http-equiv='refresh' content='0;url=/retry'></noscript>");
         Check(NativeWebView.InsideNoScript(noScript.Root.FirstDescendant("meta")), "noscript refresh ignored");
+        var layoutDoc = HtmlParser.Parse("<div id='parent' style='position:relative;width:200px;height:100px'><div id='child' style='position:absolute;left:12px;top:9px;width:30px;height:20px'></div></div>");
+        StyleEngine.Apply(layoutDoc, new List<CssStylesheet>());
+        var layout = new NativeRenderer(new RenderContext { Doc = layoutDoc, Form = new FormState() });
+        using (var root = layout.Build(500, out int height))
+        {
+            Control parent = FindControl(root, layoutDoc.GetElementById("parent"));
+            Control child = FindControl(root, layoutDoc.GetElementById("child"));
+            Check(parent != null && child != null, "positioned boxes");
+            int x = 0, y = 0;
+            for (Control c = child; c != parent && c != null; c = c.Parent) { x += c.Left; y += c.Top; }
+            Check(x == 12 && y == 9, "absolute containing block");
+        }
         var doc = HtmlParser.Parse("<html><head><title>Before</title></head><body><button id='b'>Go</button><p id='p'>Old</p></body></html>");
         doc.BaseUri = new Uri("https://example.test/page");
         int changes = 0;
@@ -65,6 +82,17 @@ class Program
             Check(done && doc.Title == "42", "module import");
         }
         Console.WriteLine("JavaScript DOM checks passed.");
+    }
+
+    static Control FindControl(Control root, DomElement element)
+    {
+        if (root.Tag == element) return root;
+        foreach (Control child in root.Controls)
+        {
+            Control found = FindControl(child, element);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     static void RenderSite(bool search)

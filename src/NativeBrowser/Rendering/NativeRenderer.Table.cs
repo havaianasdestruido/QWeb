@@ -309,6 +309,7 @@ namespace NativeBrowser.Rendering
             if (NeedsPanel(table, b))
             {
                 tablePanel = NewBox(table, b, null);
+                RememberPosition(table, tablePanel);
                 cont.Controls.Add(tablePanel);
                 host = tablePanel;
                 ox = b.BL + b.PL;
@@ -336,6 +337,7 @@ namespace NativeBrowser.Rendering
                 Color? rowBg = BgOf(c.Row);
                 if (!rowBg.HasValue && c.Row.Parent != null && c.Row.Parent.TagName != "table") rowBg = BgOf(c.Row.Parent);
                 BoxPanel p = NewBox(c.El, c.B, rowBg);
+                RememberPosition(c.El, p);
                 int cw = Math.Max(0, w - c.B.PL - c.B.PR - c.B.BL - c.B.BR);
                 c.ContentH = LayoutChildren(c.El, p, c.B.BL + c.B.PL, c.B.BT + c.B.PT, cw);
                 c.H = c.B.BT + c.B.PT + c.ContentH + c.B.PB + c.B.BB;

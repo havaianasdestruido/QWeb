@@ -63,6 +63,25 @@ namespace NativeBrowser.Rendering
         readonly List<AnchorRef> anchorRefs = new List<AnchorRef>();
         readonly Dictionary<DomElement, Control> controlsByElement = new Dictionary<DomElement, Control>();
         readonly List<KeyValuePair<Control, int>> fixedBoxes = new List<KeyValuePair<Control, int>>();
+        readonly Dictionary<DomElement, Control> positioned = new Dictionary<DomElement, Control>();
+
+        void RememberPosition(DomElement element, Control box)
+        {
+            string position = S(element, "position");
+            if (position == "relative" || position == "absolute" || position == "fixed")
+                positioned[element] = box;
+        }
+
+        Point RelativeOffset(DomElement element, int width, int height)
+        {
+            if (S(element, "position") != "relative") return Point.Empty;
+            float x, y;
+            if (!TryLen(S(element, "left"), element, width, out x))
+                x = TryLen(S(element, "right"), element, width, out float right) ? -right : 0;
+            if (!TryLen(S(element, "top"), element, height, out y))
+                y = TryLen(S(element, "bottom"), element, height, out float bottom) ? -bottom : 0;
+            return new Point((int)Math.Round(x), (int)Math.Round(y));
+        }
         public void ScrollFixed(int scrollY)
         {
             foreach (var box in fixedBoxes) box.Key.Top = box.Value + scrollY;
@@ -72,6 +91,31 @@ namespace NativeBrowser.Rendering
         {
             Control control;
             if (controlsByElement.TryGetValue(element, out control) && control.CanFocus) control.Focus();
+        }
+
+        public DomElement FocusedElement()
+        {
+            foreach (var pair in controlsByElement)
+                if (pair.Value.ContainsFocus) return pair.Key;
+            return null;
+        }
+
+        public void RestoreFocus(DomElement element, int selectionStart, int selectionLength)
+        {
+            if (element == null) return;
+            Control control;
+            if (!controlsByElement.TryGetValue(element, out control) || !control.CanFocus) return;
+            control.Focus();
+            var text = control as TextBoxBase;
+            if (text != null && selectionStart >= 0)
+                text.Select(Math.Min(selectionStart, text.TextLength), Math.Min(selectionLength, Math.Max(0, text.TextLength - selectionStart)));
+        }
+
+        public int[] FocusSelection(DomElement element)
+        {
+            Control control;
+            var text = element != null && controlsByElement.TryGetValue(element, out control) ? control as TextBoxBase : null;
+            return text == null ? new[] { -1, 0 } : new[] { text.SelectionStart, text.SelectionLength };
         }
 
         public readonly Dictionary<string, int> Anchors = new Dictionary<string, int>();
@@ -147,6 +191,7 @@ namespace NativeBrowser.Rendering
                 holder.BringToFront();
                 fixedBoxes.Add(new KeyValuePair<Control, int>(holder, top));
             }
+            LayoutAbsolute(rootPanel, width);
             foreach (AnchorRef a in anchorRefs)
             {
                 int y = a.Y;
@@ -384,6 +429,7 @@ namespace NativeBrowser.Rendering
 
         bool NeedsPanel(DomElement e, Box b)
         {
+            if (S(e, "position") == "relative" || S(e, "position") == "absolute" || S(e, "position") == "fixed") return true;
             if (HasBorder(b) || BgOf(e).HasValue) return true;
             string bi = S(e, "background-image");
             if (bi != null && bi.StartsWith("url(", StringComparison.OrdinalIgnoreCase)) return true;
@@ -462,7 +508,7 @@ namespace NativeBrowser.Rendering
                 if (c != null)
                 {
                     if (e.TagName == "fieldset" && c.TagName == "legend") continue;
-                    if (S(c, "position") == "fixed") continue;
+                    if (S(c, "position") == "fixed" || S(c, "position") == "absolute") continue;
                     string d = Display(c);
                     if (d == "none") continue;
                     if (IsBlock(d) && !IsReplacedTag(c.TagName))
@@ -494,6 +540,43 @@ namespace NativeBrowser.Rendering
             prevMB = b.MB;
         }
 
+        void LayoutAbsolute(Control rootPanel, int viewportWidth)
+        {
+            foreach (DomElement el in ctx.Doc.Root.Descendants())
+            {
+                if (S(el, "position") != "absolute" || Display(el) == "none") continue;
+                bool hidden = false;
+                Control host = rootPanel;
+                int width = viewportWidth, height = (int)(CssValues.ViewportHeight * zoom);
+                for (DomElement p = el.Parent; p != null; p = p.Parent)
+                {
+                    if (Display(p) == "none") { hidden = true; break; }
+                    if (positioned.TryGetValue(p, out Control box))
+                    {
+                        host = box; width = box.ClientSize.Width; height = box.ClientSize.Height;
+                        break;
+                    }
+                }
+                if (hidden) continue;
+                bool hasLeft = TryLen(S(el, "left"), el, width, out float lx);
+                bool hasRight = TryLen(S(el, "right"), el, width, out float rx);
+                bool hasTop = TryLen(S(el, "top"), el, height, out float ty);
+                bool hasBottom = TryLen(S(el, "bottom"), el, height, out float by);
+                Box b = CalcBox(el, width, true);
+                if (!b.HasW && hasLeft && hasRight)
+                    b.ContentW = Math.Max(0, width - (int)(lx + rx) - b.ML - b.MR - b.PL - b.PR - b.BL - b.BR);
+                int outerWidth = b.ContentW + b.PL + b.PR + b.BL + b.BR;
+                int x = hasLeft ? (int)Math.Round(lx) : hasRight ? width - (int)Math.Round(rx) - outerWidth : 0;
+                // Bottom alignment needs the measured height.
+                var holder = new BoxPanel();
+                host.Controls.Add(holder);
+                int h = LayoutBlockBox(el, holder, -b.ML, 0, width, b);
+                holder.SetBounds(x + b.ML, hasTop ? (int)Math.Round(ty) : hasBottom ? height - (int)Math.Round(by) - h : 0,
+                    Math.Max(1, outerWidth + b.ML + b.MR), Math.Max(1, h));
+                holder.BringToFront();
+            }
+        }
+
         void FlushRun(DomElement block, List<DomNode> run, Control cont, int left, int width, ref int y, ref int prevMB)
         {
             if (run.Count == 0) return;
@@ -521,9 +604,11 @@ namespace NativeBrowser.Rendering
             {
                 BoxPanel panel = NewBox(e, b, null);
                 cont.Controls.Add(panel);
+                RememberPosition(e, panel);
                 int ch = LayoutChildren(e, panel, b.BL + b.PL, b.BT + b.PT, b.ContentW);
                 int h = ApplyHeight(b.BT + b.PT + ch + b.PB + b.BB, b, e);
-                panel.SetBounds(boxX, top, boxW, h);
+                Point offset = RelativeOffset(e, availW, h);
+                panel.SetBounds(boxX + offset.X, top + offset.Y, boxW, h);
                 if (isItem) AddMarker(e, panel, b.BL + b.PL, b.BT + b.PT);
                 return h;
             }
@@ -559,6 +644,7 @@ namespace NativeBrowser.Rendering
             }
             int boxW = b.ContentW + b.PL + b.PR + b.BL + b.BR;
             var outer = new BoxPanel { Tag = e };
+            RememberPosition(e, outer);
             var border = NewBox(e, b, null);
             cont.Controls.Add(outer);
             outer.Controls.Add(border);
@@ -592,7 +678,8 @@ namespace NativeBrowser.Rendering
             border.SetBounds(0, borderTop, Math.Max(1, boxW), borderHeight);
             label?.BringToFront();
             int h = borderTop + borderHeight;
-            outer.SetBounds(left + b.ML, top, Math.Max(1, boxW), h);
+            Point offset = RelativeOffset(e, availW, h);
+            outer.SetBounds(left + b.ML + offset.X, top + offset.Y, Math.Max(1, boxW), h);
             return h;
         }
 
@@ -836,6 +923,7 @@ namespace NativeBrowser.Rendering
             if (t != null) { AddText(t, items, st, availW); return; }
             var e = (DomElement)node;
             string d = Display(e);
+            if (S(e, "position") == "absolute" || S(e, "position") == "fixed") return;
             if (d == "none") return;
             string vis = S(e, "visibility");
             if (vis == "hidden" || vis == "collapse") return;
@@ -898,6 +986,7 @@ namespace NativeBrowser.Rendering
                 return holder;
             }
             BoxPanel panel = NewBox(e, b, null);
+            RememberPosition(e, panel);
             int ch = LayoutChildren(e, panel, b.BL + b.PL, b.BT + b.PT, b.ContentW);
             int h = ApplyHeight(b.BT + b.PT + ch + b.PB + b.BB, b, e);
             panel.Size = new Size(b.ContentW + b.PL + b.PR + b.BL + b.BR, h);
@@ -961,9 +1050,16 @@ namespace NativeBrowser.Rendering
 
         int PlaceLine(List<Item> line, int lineW, int forcedH, Control cont, int left, int y, int width, string align)
         {
-            int lineH = forcedH;
-            foreach (Item it in line) lineH = Math.Max(lineH, it.H);
+            int above = 0, below = 0;
+            foreach (Item it in line)
+            {
+                int baseline = it.Kind == 1 ? it.H : TextBaseline(it.Font) + Math.Max(0, it.H - it.Font.Height) / 2;
+                above = Math.Max(above, baseline);
+                below = Math.Max(below, it.H - baseline);
+            }
+            int lineH = Math.Max(forcedH, above + below);
             if (lineH <= 0) lineH = 16;
+            int baselineY = y + above + Math.Max(0, lineH - above - below) / 2;
             int offset = 0;
             bool single = line.Count == 1 && line[0].CenterLine;
             if (align == "center" || align == "-webkit-center" || align == "-moz-center" || single) offset = Math.Max(0, (width - lineW) / 2);
@@ -976,7 +1072,7 @@ namespace NativeBrowser.Rendering
                 if (it.Anchors != null) foreach (string a in it.Anchors) anchorRefs.Add(new AnchorRef { Id = a, Cont = cont, Y = y });
                 if (it.Kind == 1)
                 {
-                    it.Ctl.Location = new Point(left + offset + it.X + it.ML, y + it.MT + (lineH - it.H) / 2);
+                    it.Ctl.Location = new Point(left + offset + it.X + it.ML, baselineY - it.H + it.MT);
                     cont.Controls.Add(it.Ctl);
                     controlCount++;
                     i++;
@@ -994,12 +1090,20 @@ namespace NativeBrowser.Rendering
                 string txt = sb.ToString();
                 int gw = Measure(txt, it.Font) + 1;
                 HtmlLabel lbl = MakeLabel(it, txt);
-                lbl.SetBounds(left + offset + it.X, y + (lineH - it.Font.Height) / 2, gw, it.Font.Height);
+                lbl.SetBounds(left + offset + it.X, baselineY - TextBaseline(it.Font), gw, it.Font.Height);
                 cont.Controls.Add(lbl);
                 controlCount++;
                 i = j + 1;
             }
             return lineH;
+        }
+
+        static int TextBaseline(Font font)
+        {
+            FontFamily family = font.FontFamily;
+            FontStyle style = font.Style & (FontStyle.Bold | FontStyle.Italic);
+            float descent = family.GetCellDescent(style) * font.Size / family.GetEmHeight(style);
+            return Math.Max(1, font.Height - (int)Math.Round(descent));
         }
 
         HtmlLabel MakeLabel(Item it, string txt)

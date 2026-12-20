@@ -25,6 +25,7 @@ Namespace NativeBrowser.Core
             "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
 
         Private Shared ReadOnly RawTextTags As New HashSet(Of String)(New String() {"script", "style", "textarea", "title"})
+        Private Shared ReadOnly HeadTags As New HashSet(Of String)(New String() {"base", "link", "meta", "script", "style", "template", "title", "noscript"})
 
         Private Shared ReadOnly BlockClosesP As New HashSet(Of String)(New String() {
             "address", "article", "aside", "blockquote", "center", "details", "dir", "div", "dl", "fieldset",
@@ -285,8 +286,22 @@ Namespace NativeBrowser.Core
             If bodyEl Is Nothing Then bodyEl = New DomElement("body")
             If headEl Is Nothing Then headEl = New DomElement("head")
 
-            Dim loose As List(Of DomNode) = htmlEl.Children.Where(Function(x) x IsNot headEl AndAlso x IsNot bodyEl).ToList()
-            For Each x As DomNode In loose
+            Dim beforeBody As Boolean = True
+            For Each x As DomNode In htmlEl.Children.ToArray()
+                If x Is bodyEl Then beforeBody = False
+                If x Is headEl OrElse x Is bodyEl Then Continue For
+                Dim el As DomElement = TryCast(x, DomElement)
+                Dim txt As DomText = TryCast(x, DomText)
+                If beforeBody AndAlso el IsNot Nothing AndAlso HeadTags.Contains(el.TagName) Then
+                    htmlEl.Children.Remove(x)
+                    headEl.AppendChild(x)
+                    Continue For
+                End If
+                If txt IsNot Nothing AndAlso String.IsNullOrWhiteSpace(txt.Data) AndAlso beforeBody AndAlso headEl.Parent Is Nothing Then
+                    htmlEl.Children.Remove(x)
+                    Continue For
+                End If
+                beforeBody = False
                 htmlEl.Children.Remove(x)
                 bodyEl.AppendChild(x)
             Next
