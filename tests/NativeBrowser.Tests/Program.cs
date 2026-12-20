@@ -50,7 +50,7 @@ class Program
 
     static void RenderSite()
     {
-        using (var form = new Form { ClientSize = new Size(1280, 800) })
+        using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
         using (var view = new NativeWebView { Dock = DockStyle.Fill })
         using (var timeout = new System.Windows.Forms.Timer { Interval = 60000 })
         {
@@ -64,7 +64,8 @@ class Program
                     settle.Dispose();
                     using (var bitmap = new Bitmap(view.Width, view.Height))
                     {
-                        view.DrawToBitmap(bitmap, view.ClientRectangle);
+                        using (Graphics graphics = Graphics.FromImage(bitmap))
+                            graphics.CopyFromScreen(view.PointToScreen(Point.Empty), Point.Empty, bitmap.Size);
                         bitmap.Save("native-render.png");
                     }
                     form.Close();

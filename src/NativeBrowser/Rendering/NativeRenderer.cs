@@ -562,17 +562,17 @@ namespace NativeBrowser.Rendering
             var border = NewBox(e, b, null);
             cont.Controls.Add(outer);
             outer.Controls.Add(border);
-            int legendHeight = legend == null ? 0 : GetFont(legend).Height;
-            int borderTop = Math.Max(0, (legendHeight - b.BT) / 2);
-            int innerTop = b.BT + b.PT;
-            int ch = LayoutChildren(e, border, b.BL + b.PL, innerTop, b.ContentW);
-            int borderHeight = ApplyHeight(innerTop + ch + b.PB + b.BB, b, e);
-            border.SetBounds(0, borderTop, Math.Max(1, boxW), borderHeight);
+            BoxPanel label = null;
+            int legendHeight = 0;
             if (legend != null)
             {
                 Box lb = CalcBox(legend, b.ContentW, true);
+                int textWidth = Measure(System.Text.RegularExpressions.Regex.Replace(legend.TextContent(), @"\s+", " ").Trim(), GetFont(legend));
+                foreach (DomElement child in legend.Descendants())
+                    textWidth = Math.Max(textWidth, Measure(System.Text.RegularExpressions.Regex.Replace(legend.TextContent(), @"\s+", " ").Trim(), GetFont(child)));
+                lb.ContentW = Math.Min(b.ContentW, Math.Max(lb.ContentW, textWidth + Z(2)));
                 int lw = lb.ContentW + lb.PL + lb.PR + lb.BL + lb.BR;
-                var label = new BoxPanel();
+                label = new BoxPanel();
                 for (DomElement p = e; p != null; p = p.Parent)
                 {
                     Color? bg = BgOf(p);
@@ -581,9 +581,16 @@ namespace NativeBrowser.Rendering
                 if (label.BackColor == Color.Transparent) label.BackColor = PageBackground;
                 outer.Controls.Add(label);
                 int lh = LayoutChildren(legend, label, lb.PL, lb.PT, lb.ContentW);
-                label.SetBounds(b.BL + b.PL, 0, Math.Max(1, lw), Math.Max(legendHeight, lh + lb.PT + lb.PB));
+                legendHeight = Math.Max(GetFont(legend).Height, lh + lb.PT + lb.PB);
+                label.SetBounds(b.BL + b.PL, 0, Math.Max(1, lw), legendHeight);
                 label.BringToFront();
             }
+            int borderTop = Math.Max(0, (legendHeight - b.BT) / 2);
+            int innerTop = Math.Max(b.BT, legendHeight - borderTop) + b.PT;
+            int ch = LayoutChildren(e, border, b.BL + b.PL, innerTop, b.ContentW);
+            int borderHeight = ApplyHeight(innerTop + ch + b.PB + b.BB, b, e);
+            border.SetBounds(0, borderTop, Math.Max(1, boxW), borderHeight);
+            label?.BringToFront();
             int h = borderTop + borderHeight;
             outer.SetBounds(left + b.ML, top, Math.Max(1, boxW), h);
             return h;
@@ -881,6 +888,15 @@ namespace NativeBrowser.Rendering
         Control LayoutInlineBlock(DomElement e, int availW, bool full, out Box b)
         {
             b = CalcBox(e, availW, !full);
+            // Inline ancestors can contain block tables and fieldsets. Use their
+            // specialized layout rather than stacking their children as blocks.
+            if (full && (e.TagName == "table" || e.TagName == "fieldset"))
+            {
+                var holder = new BoxPanel();
+                int height = LayoutBlockBox(e, holder, -b.ML, 0, availW, b);
+                holder.Size = new Size(Math.Max(1, b.ContentW + b.PL + b.PR + b.BL + b.BR), height);
+                return holder;
+            }
             BoxPanel panel = NewBox(e, b, null);
             int ch = LayoutChildren(e, panel, b.BL + b.PL, b.BT + b.PT, b.ContentW);
             int h = ApplyHeight(b.BT + b.PT + ch + b.PB + b.BB, b, e);
