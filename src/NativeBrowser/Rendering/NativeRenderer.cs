@@ -87,7 +87,21 @@ namespace NativeBrowser.Rendering
             if (body != null)
             {
                 Box b = CalcBox(body, width, false);
-                h = LayoutBlockBox(body, rootPanel, 0, b.MT, width, b) + b.MT + b.MB;
+                int top = b.MT;
+                if (b.BT == 0 && b.PT == 0)
+                {
+                    foreach (DomNode node in body.Children)
+                    {
+                        var child = node as DomElement;
+                        var text = node as DomText;
+                        if (text != null && string.IsNullOrWhiteSpace(text.Data)) continue;
+                        if (child != null && Display(child) == "none") continue;
+                        if (child != null && IsBlock(Display(child)) && !IsReplacedTag(child.TagName))
+                            top -= Math.Min(top, PxPos(child, "margin-top", width));
+                        break;
+                    }
+                }
+                h = LayoutBlockBox(body, rootPanel, 0, top, width, b) + top + b.MB;
             }
             if (Truncated)
             {
