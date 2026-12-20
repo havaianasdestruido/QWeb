@@ -9,6 +9,22 @@ Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.8.1 developer pack)
 - `NativeBrowser` (C#): chrome, networking, history, renderer.
   - `Rendering/NativeRenderer*.cs`: block, inline, table layout -> controls.
   - `Browsing/NativeWebView.cs`: load pipeline, history, scrolling, zoom, images, favicons, form submit.
+  - `Browsing/ScriptRuntime.cs`: per-document Jint runtime, timers, modules and requests.
+  - `Browsing/BrowserDom.js`: JavaScript DOM and event bindings.
+
+## JavaScript
+
+Inline and external classic scripts, deferred scripts and ES modules run through Jint.
+The DOM bindings support element creation, text and HTML changes, attributes, classes,
+inline styles, basic selectors, events, form values, timers and basic fetch responses.
+Console output goes to the debugger trace.
+
+Run the automated runtime checks with `dotnet run --project tests/NativeBrowser.Tests -c Release`.
+
+The browser API is incomplete. Script execution follows the completed HTML parse,
+and async script ordering, selectors, fetch options and DOM behavior cover a subset
+of the web platform. Canvas, workers, service workers, WebAssembly and many other
+browser APIs remain unimplemented.
 
 ## DOM -> Win32
 | HTML | Control |
@@ -30,7 +46,6 @@ Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.8.1 developer pack)
 | `iframe`, `video`, `audio`, `canvas`, `object` | placeholder panel |
 
 ## Limits
-- No JavaScript. `<script>` ignored.
 - Layout is a subset: no real flex/grid (flex row = inline-blocks), floats = inline-blocks, no positioning, no `calc()`.
 - Native windows are heavy. Cap: 6000 controls per page, then truncation notice.
 - No SVG/WebP images. No multipart upload.
