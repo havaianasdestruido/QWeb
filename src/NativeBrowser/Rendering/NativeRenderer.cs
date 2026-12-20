@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 using NativeBrowser.Controls;
@@ -500,6 +501,9 @@ namespace NativeBrowser.Rendering
         /// <summary>Lays out the children of e into cont; returns the height used.</summary>
         int LayoutChildren(DomElement e, Control cont, int left, int top, int width)
         {
+            string display = S(e, "display");
+            if (display == "flex" || display == "inline-flex")
+                return LayoutFlex(e, cont, left, top, width);
             int y = top, prevMB = 0;
             var run = new List<DomNode>();
             foreach (DomNode node in e.Children)
@@ -526,6 +530,168 @@ namespace NativeBrowser.Rendering
             FlushRun(e, run, cont, left, width, ref y, ref prevMB);
             y += prevMB;
             return y - top;
+        }
+
+        sealed class FlexItem
+        {
+            public DomElement Element;
+            public Box Box;
+            public int Basis, Width;
+            public float Grow, Shrink;
+        }
+
+        static float FlexNumber(string value, float fallback)
+        {
+            return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float n) ? Math.Max(0, n) : fallback;
+        }
+
+        int LayoutFlex(DomElement e, Control cont, int left, int top, int width)
+        {
+            string direction = S(e, "flex-direction") ?? "row";
+            int gap = PxPos(e, direction.StartsWith("column") ? "row-gap" : "column-gap", width);
+            if (gap == 0) gap = PxPos(e, "gap", width);
+            var items = new List<FlexItem>();
+            foreach (DomNode node in e.Children)
+            {
+                var child = node as DomElement;
+                if (node is DomText text && !string.IsNullOrWhiteSpace(text.Data))
+                {
+                    child = new DomElement("span");
+                    foreach (string prop in new[] { "color", "font-family", "font-size", "font-weight", "font-style", "line-height", "white-space" })
+                        if (S(e, prop) != null) child.Style[prop] = S(e, prop);
+                    child.Style["display"] = "block";
+                    child.AppendChild(new DomText(text.Data));
+                }
+                if (child == null || Display(child) == "none" || S(child, "position") == "absolute" || S(child, "position") == "fixed") continue;
+                Box b = CalcBox(child, width, true);
+                string[] flex = (S(child, "flex") ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                float grow = FlexNumber(S(child, "flex-grow"), flex.Length > 0 ? FlexNumber(flex[0], flex[0] == "auto" ? 1 : 0) : 0);
+                float shrink = FlexNumber(S(child, "flex-shrink"), flex.Length > 1 ? FlexNumber(flex[1], 1) : 1);
+                int basis = b.ContentW + b.PL + b.PR + b.BL + b.BR + b.ML + b.MR;
+                string basisValue = S(child, "flex-basis") ?? (flex.Length > 2 ? flex[2] : null);
+                if (basisValue == null && flex.Length > 0 &&
+                    float.TryParse(flex[0], NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                    basisValue = "0";
+                if (basisValue == null && !b.HasW && IsReplacedTag(child.TagName))
+                    basis = ReplacedSize(child, width).Width + b.ML + b.MR;
+                if (TryLen(basisValue, child, width, out float basisPx))
+                    basis = (int)Math.Round(basisPx) + b.PL + b.PR + b.BL + b.BR + b.ML + b.MR;
+                items.Add(new FlexItem { Element = child, Box = b, Basis = Math.Max(0, basis), Grow = grow, Shrink = shrink });
+            }
+            if (items.Count == 0) return 0;
+            items = items.OrderBy(i => int.TryParse(S(i.Element, "order"), out int order) ? order : 0).ToList();
+            if (direction == "row-reverse" || direction == "column-reverse") items.Reverse();
+            if (direction.StartsWith("column"))
+            {
+                int cy = top;
+                foreach (FlexItem item in items)
+                {
+                    Box b = CalcBox(item.Element, width, false);
+                    cy += b.MT;
+                    if (IsReplacedTag(item.Element.TagName))
+                    {
+                        Control replaced = CreateReplaced(item.Element, width);
+                        if (replaced != null)
+                        {
+                            replaced.Location = new Point(left + b.ML, cy);
+                            cont.Controls.Add(replaced);
+                            cy += replaced.Height;
+                        }
+                    }
+                    else cy += LayoutBlockBox(item.Element, cont, left, cy, width, b);
+                    cy += b.MB + gap;
+                }
+                return Math.Max(0, cy - top - gap);
+            }
+            if (S(e, "flex-wrap") == "wrap")
+            {
+                int y = top;
+                var line = new List<FlexItem>();
+                int used = 0;
+                int rowGap = PxPos(e, "row-gap", width);
+                if (rowGap == 0) rowGap = gap;
+                foreach (FlexItem item in items)
+                {
+                    if (line.Count > 0 && used + gap + item.Basis > width)
+                    {
+                        y += LayoutFlexLine(e, line, cont, left, y, width, gap) + rowGap;
+                        line.Clear(); used = 0;
+                    }
+                    if (line.Count > 0) used += gap;
+                    line.Add(item); used += item.Basis;
+                }
+                if (line.Count > 0) y += LayoutFlexLine(e, line, cont, left, y, width, gap);
+                return y - top;
+            }
+            return LayoutFlexLine(e, items, cont, left, top, width, gap);
+        }
+
+        int LayoutFlexLine(DomElement e, List<FlexItem> items, Control cont, int left, int top, int width, int gap)
+        {
+            int available = Math.Max(0, width - gap * (items.Count - 1));
+            int total = items.Sum(i => i.Basis);
+            float factors = items.Sum(i => total <= available ? i.Grow : i.Shrink * i.Basis);
+            int remaining = available - total;
+            int distributed = 0;
+            foreach (FlexItem item in items)
+            {
+                float factor = total <= available ? item.Grow : item.Shrink * item.Basis;
+                int change = factors > 0 ? (int)Math.Round(remaining * factor / factors) : 0;
+                item.Width = Math.Max(0, item.Basis + change);
+                distributed += item.Width;
+            }
+            int free = Math.Max(0, available - distributed);
+            string justify = S(e, "justify-content") ?? "start";
+            int x = left + (justify == "center" ? free / 2 : justify == "end" || justify == "flex-end" ? free : 0);
+            int extraGap = justify == "space-between" && items.Count > 1 ? free / (items.Count - 1) : 0;
+            if (justify == "space-around") { extraGap = free / items.Count; x += extraGap / 2; }
+            if (justify == "space-evenly") { extraGap = free / (items.Count + 1); x += extraGap; }
+            int maxH = 0;
+            var boxes = new List<Control>();
+            foreach (FlexItem item in items)
+            {
+                Box b = item.Box;
+                b.ContentW = Math.Max(0, item.Width - b.ML - b.MR - b.PL - b.PR - b.BL - b.BR);
+                var holder = new BoxPanel();
+                cont.Controls.Add(holder);
+                int h;
+                if (IsReplacedTag(item.Element.TagName))
+                {
+                    Control replaced = CreateReplaced(item.Element, item.Width);
+                    h = replaced?.Height ?? 0;
+                    if (replaced != null)
+                    {
+                        replaced.Width = Math.Max(1, b.ContentW + b.PL + b.PR + b.BL + b.BR);
+                        holder.Controls.Add(replaced);
+                    }
+                }
+                else h = LayoutBlockBox(item.Element, holder, -b.ML, 0, item.Width, b);
+                holder.SetBounds(x + b.ML, top + b.MT, Math.Max(1, item.Width - b.ML - b.MR), h);
+                boxes.Add(holder);
+                maxH = Math.Max(maxH, h + b.MT + b.MB);
+                x += item.Width + gap + extraGap;
+            }
+            string align = S(e, "align-items") ?? "stretch";
+            if (TryLen(S(e, "height"), e, -1, out float explicitHeight))
+            {
+                int target = (int)Math.Round(explicitHeight);
+                if (S(e, "box-sizing") == "border-box")
+                    target -= PxPos(e, "padding-top", width) + PxPos(e, "padding-bottom", width) + BorderW(e, "top") + BorderW(e, "bottom");
+                maxH = Math.Max(maxH, target);
+            }
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                Control box = boxes[i];
+                int spare = maxH - box.Height - items[i].Box.MT - items[i].Box.MB;
+                if (align == "center") box.Top += spare / 2;
+                else if (align == "end" || align == "flex-end") box.Top += spare;
+                else if (align == "stretch" && spare > 0 && S(items[i].Element, "height") == null)
+                {
+                    box.Height += spare;
+                    foreach (Control child in box.Controls) child.Height += spare;
+                }
+            }
+            return maxH;
         }
 
         void BlockChild(DomElement c, Control cont, int left, int width, ref int y, ref int prevMB)

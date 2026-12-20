@@ -38,6 +38,14 @@ class Program
             for (Control c = child; c != parent && c != null; c = c.Parent) { x += c.Left; y += c.Top; }
             Check(x == 12 && y == 9, "absolute containing block");
         }
+        var flexDoc = HtmlParser.Parse("<div style='display:flex;width:300px;gap:10px'><div id='a' style='position:relative;flex:1'></div><div id='b' style='position:relative;flex:2'></div></div>");
+        StyleEngine.Apply(flexDoc, new List<CssStylesheet>());
+        using (var root = new NativeRenderer(new RenderContext { Doc = flexDoc, Form = new FormState() }).Build(500, out int height))
+        {
+            Control a = FindControl(root, flexDoc.GetElementById("a"));
+            Control b = FindControl(root, flexDoc.GetElementById("b"));
+            Check(a != null && b != null && a.Width >= 96 && b.Width >= 192, "flex growth");
+        }
         var doc = HtmlParser.Parse("<html><head><title>Before</title></head><body><button id='b'>Go</button><p id='p'>Old</p></body></html>");
         doc.BaseUri = new Uri("https://example.test/page");
         int changes = 0;
