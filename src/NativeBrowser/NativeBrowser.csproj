@@ -23,4 +23,8 @@
     <ProjectReference Include="..\NativeBrowser.Core\NativeBrowser.Core.vbproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.18.2" />
+  </ItemGroup>
+
 </Project>
