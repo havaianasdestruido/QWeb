@@ -504,6 +504,8 @@ namespace NativeBrowser.Rendering
             string display = S(e, "display");
             if (display == "flex" || display == "inline-flex")
                 return LayoutFlex(e, cont, left, top, width);
+            if (display == "grid" || display == "inline-grid")
+                return LayoutGrid(e, cont, left, top, width);
             int y = top, prevMB = 0;
             var run = new List<DomNode>();
             foreach (DomNode node in e.Children)
@@ -692,6 +694,151 @@ namespace NativeBrowser.Rendering
                 }
             }
             return maxH;
+        }
+
+        int LayoutGrid(DomElement e, Control cont, int left, int top, int width)
+        {
+            int columnGap = PxPos(e, "column-gap", width), rowGap = PxPos(e, "row-gap", width);
+            if (columnGap == 0) columnGap = PxPos(e, "gap", width);
+            if (rowGap == 0) rowGap = PxPos(e, "gap", width);
+            var tracks = new List<string>();
+            foreach (string token in CssParser.SplitWhitespace(S(e, "grid-template-columns") ?? "1fr"))
+            {
+                if (token.StartsWith("repeat(", StringComparison.OrdinalIgnoreCase) && token.EndsWith(")"))
+                {
+                    string[] parts = token.Substring(7, token.Length - 8).Split(new[] { ',' }, 2);
+                    if (parts.Length == 2 && int.TryParse(parts[0].Trim(), out int count))
+                        for (int i = 0; i < Math.Min(64, Math.Max(1, count)); i++) tracks.Add(parts[1].Trim());
+                    else tracks.Add("1fr");
+                }
+                else tracks.Add(token);
+            }
+            if (tracks.Count == 0) tracks.Add("1fr");
+            int available = Math.Max(0, width - columnGap * (tracks.Count - 1));
+            var widths = new int[tracks.Count];
+            var fractions = new float[tracks.Count];
+            int used = 0;
+            float totalFr = 0;
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                string t = tracks[i];
+                if (t.StartsWith("minmax(") && t.EndsWith(")"))
+                {
+                    string[] parts = t.Substring(7, t.Length - 8).Split(',');
+                    t = parts.Length == 2 ? parts[1].Trim() : "1fr";
+                }
+                if (t.EndsWith("fr") && float.TryParse(t.Substring(0, t.Length - 2), NumberStyles.Float, CultureInfo.InvariantCulture, out float fr))
+                {
+                    fractions[i] = Math.Max(0, fr); totalFr += fractions[i];
+                }
+                else if (TryLen(t, e, width, out float px)) widths[i] = Math.Max(0, (int)Math.Round(px));
+                else { fractions[i] = 1; totalFr++; }
+                used += widths[i];
+            }
+            int remaining = Math.Max(0, available - used), assigned = 0;
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                if (fractions[i] <= 0 || totalFr <= 0) continue;
+                int next = (int)Math.Round(remaining * fractions[i] / totalFr);
+                widths[i] = next; assigned += next;
+            }
+            if (totalFr > 0 && assigned != remaining)
+                for (int i = widths.Length - 1; i >= 0; i--) if (fractions[i] > 0) { widths[i] += remaining - assigned; break; }
+            var occupied = new HashSet<long>();
+            var placed = new List<GridItem>();
+            int cursor = 0;
+            foreach (DomNode node in e.Children)
+            {
+                var child = node as DomElement;
+                if (node is DomText text && !string.IsNullOrWhiteSpace(text.Data))
+                {
+                    child = new DomElement("span");
+                    foreach (string prop in new[] { "color", "font-family", "font-size", "font-weight", "font-style", "line-height" })
+                        if (S(e, prop) != null) child.Style[prop] = S(e, prop);
+                    child.Style["display"] = "block";
+                    child.AppendChild(new DomText(text.Data));
+                }
+                if (child == null || Display(child) == "none" || S(child, "position") == "absolute" || S(child, "position") == "fixed") continue;
+                GridPlacement(S(child, "grid-column"), S(child, "grid-column-start"), widths.Length, out int col, out int cs);
+                GridPlacement(S(child, "grid-row"), S(child, "grid-row-start"), 4096, out int row, out int rs);
+                int cell = row >= 0 ? row * widths.Length + Math.Max(0, col) : col >= 0 ? (cursor / widths.Length) * widths.Length + col : cursor;
+                bool Fits(int index)
+                {
+                    int testColumn = index % widths.Length, testRow = index / widths.Length;
+                    if (testColumn + cs > widths.Length) return false;
+                    for (int dr = 0; dr < rs; dr++)
+                        for (int dc = 0; dc < cs; dc++)
+                            if (occupied.Contains((long)(testRow + dr) * widths.Length + testColumn + dc)) return false;
+                    return true;
+                }
+                int attempts = 0;
+                while (!Fits(cell) && attempts++ < 65536)
+                    cell += col >= 0 ? widths.Length : 1;
+                if (attempts >= 65536) continue;
+                int column = cell % widths.Length, r = cell / widths.Length;
+                for (int dr = 0; dr < rs; dr++)
+                    for (int dc = 0; dc < cs; dc++) occupied.Add((long)(r + dr) * widths.Length + column + dc);
+                cursor = cell + cs;
+                int x = left;
+                for (int i = 0; i < column; i++) x += widths[i] + columnGap;
+                int cellWidth = columnGap * (cs - 1);
+                for (int i = column; i < column + cs; i++) cellWidth += widths[i];
+                Box b = CalcBox(child, cellWidth, false);
+                var holder = new BoxPanel();
+                cont.Controls.Add(holder);
+                int h;
+                if (IsReplacedTag(child.TagName))
+                {
+                    Control control = CreateReplaced(child, cellWidth);
+                    h = control?.Height ?? 0;
+                    if (control != null) { control.Location = new Point(b.ML, 0); holder.Controls.Add(control); }
+                }
+                else h = LayoutBlockBox(child, holder, 0, 0, cellWidth, b);
+                holder.SetBounds(x, 0, cellWidth, h + b.MT + b.MB);
+                placed.Add(new GridItem { Holder = holder, Row = r, Span = rs, Height = h + b.MT + b.MB });
+            }
+            if (placed.Count == 0) return 0;
+            int rows = placed.Max(p => p.Row + p.Span);
+            var heights = new int[rows];
+            var rowTracks = CssParser.SplitWhitespace(S(e, "grid-template-rows") ?? "");
+            for (int i = 0; i < rows && i < rowTracks.Count; i++)
+                if (TryLen(rowTracks[i], e, -1, out float px)) heights[i] = Math.Max(0, (int)Math.Round(px));
+            foreach (GridItem item in placed.OrderBy(p => p.Span))
+            {
+                int have = rowGap * (item.Span - 1);
+                for (int i = item.Row; i < item.Row + item.Span; i++) have += heights[i];
+                if (item.Height > have) heights[item.Row + item.Span - 1] += item.Height - have;
+            }
+            foreach (GridItem item in placed)
+            {
+                int y = top;
+                for (int i = 0; i < item.Row; i++) y += heights[i] + rowGap;
+                int h = rowGap * (item.Span - 1);
+                for (int i = item.Row; i < item.Row + item.Span; i++) h += heights[i];
+                item.Holder.SetBounds(item.Holder.Left, y, item.Holder.Width, h);
+            }
+            return heights.Sum() + rowGap * (rows - 1);
+        }
+
+        sealed class GridItem
+        {
+            public Control Holder;
+            public int Row, Span, Height;
+        }
+
+        static void GridPlacement(string value, string start, int limit, out int index, out int span)
+        {
+            index = -1; span = 1;
+            string[] parts = (value ?? "").Split('/');
+            string first = string.IsNullOrWhiteSpace(start) ? parts[0].Trim() : start.Trim();
+            if (int.TryParse(first, out int n) && n > 0) index = Math.Min(limit - 1, n - 1);
+            foreach (string raw in parts)
+            {
+                string part = raw.Trim();
+                if (part.StartsWith("span ") && int.TryParse(part.Substring(5), out int count))
+                    span = Math.Max(1, Math.Min(limit, count));
+            }
+            if (index >= 0) span = Math.Min(span, limit - index);
         }
 
         void BlockChild(DomElement c, Control cont, int left, int width, ref int y, ref int prevMB)

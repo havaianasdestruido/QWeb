@@ -46,6 +46,14 @@ class Program
             Control b = FindControl(root, flexDoc.GetElementById("b"));
             Check(a != null && b != null && a.Width >= 96 && b.Width >= 192, "flex growth");
         }
+        var gridDoc = HtmlParser.Parse("<div style='display:grid;width:300px;grid-template-columns:repeat(3, 1fr);gap:10px'><div id='a' style='position:relative;height:20px'></div><div id='b' style='position:relative;height:20px'></div><div id='c' style='position:relative;height:20px'></div></div>");
+        StyleEngine.Apply(gridDoc, new List<CssStylesheet>());
+        using (var root = new NativeRenderer(new RenderContext { Doc = gridDoc, Form = new FormState() }).Build(500, out int height))
+        {
+            Control a = FindControl(root, gridDoc.GetElementById("a"));
+            Control b = FindControl(root, gridDoc.GetElementById("b"));
+            Check(a != null && b != null && a.Width >= 93 && b.Parent.Left > a.Parent.Left, "grid tracks");
+        }
         var doc = HtmlParser.Parse("<html><head><title>Before</title></head><body><button id='b'>Go</button><p id='p'>Old</p></body></html>");
         doc.BaseUri = new Uri("https://example.test/page");
         int changes = 0;
