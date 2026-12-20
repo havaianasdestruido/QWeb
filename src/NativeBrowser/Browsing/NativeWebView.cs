@@ -12,7 +12,6 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using NativeBrowser.Core;
 using NativeBrowser.Rendering;
-using Microsoft.Web.WebView2.WinForms;
 
 namespace NativeBrowser.Browsing
 {
@@ -57,9 +56,6 @@ namespace NativeBrowser.Browsing
         CancellationTokenSource imgCts = new CancellationTokenSource();
         Panel contentRoot;
         NativeRenderer renderer;
-        WebView2 chromium;
-        Task chromiumReady;
-        bool chromiumActive;
         bool lastNeededScroll;
         int lastStyleWidth;
         int docGen;
@@ -78,8 +74,8 @@ namespace NativeBrowser.Browsing
         public string DocumentTitle { get; private set; }
         public bool IsLoading { get; private set; }
         public Image Favicon { get; private set; }
-        public bool CanGoBack { get { return chromiumActive ? chromium?.CoreWebView2?.CanGoBack == true || index >= 0 : index > 0; } }
-        public bool CanGoForward { get { return chromiumActive ? chromium?.CoreWebView2?.CanGoForward == true : index >= 0 && index < history.Count - 1; } }
+        public bool CanGoBack { get { return index > 0; } }
+        public bool CanGoForward { get { return index >= 0 && index < history.Count - 1; } }
 
         public event EventHandler<Uri> Navigating;
         public event EventHandler Navigated;
@@ -141,12 +137,6 @@ namespace NativeBrowser.Browsing
                 float z = Math.Max(0.3f, Math.Min(5f, value));
                 if (Math.Abs(z - zoom) < 0.001f) return;
                 zoom = z;
-                if (chromiumActive && chromiumReady?.Status == TaskStatus.RanToCompletion)
-                {
-                    chromium.ZoomFactor = z;
-                    ZoomChanged?.Invoke(this, EventArgs.Empty);
-                    return;
-                }
                 Render(ScrollY);
                 ZoomChanged?.Invoke(this, EventArgs.Empty);
             }
@@ -156,11 +146,6 @@ namespace NativeBrowser.Browsing
 
         public void ScrollBy(int dy)
         {
-            if (chromiumActive && chromium?.CoreWebView2 != null)
-            {
-                var ignored = chromium.ExecuteScriptAsync("window.scrollBy(0," + dy + ")");
-                return;
-            }
             AutoScrollPosition = new Point(-AutoScrollPosition.X, Math.Max(0, -AutoScrollPosition.Y + dy));
         }
 
@@ -182,16 +167,6 @@ namespace NativeBrowser.Browsing
 
         public void Navigate(NavRequest req)
         {
-            if ((req.Uri.Scheme == "http" || req.Uri.Scheme == "https") && req.Method == "GET" && req.Body == null)
-            {
-                if (cts != null) cts.Cancel();
-                if (page != null) page.Runtime?.Deactivate();
-                var ignored = NavigateChromiumAsync(req.Uri);
-                return;
-            }
-            chromiumRequest++;
-            chromiumActive = false;
-            if (chromium != null) chromium.Visible = false;
             if (page != null && req.Method == "GET" && req.Body == null && !string.IsNullOrEmpty(req.Uri.Fragment) && SameDocument(req.Uri, page.FinalUri))
             {
                 ScrollToAnchor(req.Uri.Fragment.TrimStart('#'));
@@ -202,101 +177,13 @@ namespace NativeBrowser.Browsing
             var ignore = LoadAsync(req, 0, null);
         }
 
-        int chromiumRequest;
-
-        async Task NavigateChromiumAsync(Uri uri)
-        {
-            int request = ++chromiumRequest;
-            chromiumActive = true;
-            SetLoading(true);
-            Navigating?.Invoke(this, uri);
-            try
-            {
-                if (chromium == null)
-                {
-                    chromium = new WebView2 { Dock = DockStyle.Fill, Visible = false };
-                    Controls.Add(chromium);
-                    chromiumReady = chromium.EnsureCoreWebView2Async();
-                }
-                await chromiumReady;
-                if (IsDisposed || request != chromiumRequest || !chromiumActive) return;
-                if (!chromiumInitialized)
-                {
-                    chromiumInitialized = true;
-                    var core = chromium.CoreWebView2;
-                    core.NavigationStarting += (s, e) =>
-                    {
-                        if (!chromiumActive) return;
-                        Uri next;
-                        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out next))
-                        {
-                            Url = next;
-                            Navigating?.Invoke(this, next);
-                        }
-                        SetLoading(true);
-                    };
-                    core.SourceChanged += (s, e) =>
-                    {
-                        if (!chromiumActive) return;
-                        Uri next;
-                        if (Uri.TryCreate(core.Source, UriKind.Absolute, out next)) Url = next;
-                        Navigated?.Invoke(this, EventArgs.Empty);
-                    };
-                    core.DocumentTitleChanged += (s, e) =>
-                    {
-                        if (!chromiumActive) return;
-                        DocumentTitle = core.DocumentTitle;
-                        TitleChanged?.Invoke(this, DocumentTitle);
-                    };
-                    core.NavigationCompleted += (s, e) =>
-                    {
-                        if (!chromiumActive) return;
-                        SetLoading(false);
-                        SetStatus(e.IsSuccess ? "Done" : "Navigation failed: " + e.WebErrorStatus);
-                        Navigated?.Invoke(this, EventArgs.Empty);
-                    };
-                    core.NewWindowRequested += (s, e) =>
-                    {
-                        Uri next;
-                        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out next))
-                        {
-                            e.Handled = true;
-                            NewWindowRequested?.Invoke(this, next);
-                        }
-                    };
-                }
-                if (contentRoot != null) contentRoot.Visible = false;
-                chromium.Visible = true;
-                chromium.BringToFront();
-                chromium.ZoomFactor = zoom;
-                chromium.CoreWebView2.Navigate(uri.AbsoluteUri);
-            }
-            catch (Exception ex)
-            {
-                if (IsDisposed || request != chromiumRequest) return;
-                chromiumActive = false;
-                SetStatus("Chromium runtime unavailable: " + ex.Message);
-                await LoadAsync(new NavRequest { Uri = uri }, 0, null);
-            }
-        }
-
-        bool chromiumInitialized;
-
         static bool SameDocument(Uri a, Uri b)
         {
             return string.Equals(a.GetLeftPart(UriPartial.Query), b.GetLeftPart(UriPartial.Query), StringComparison.OrdinalIgnoreCase);
         }
 
-        public void GoBack()
-        {
-            if (chromiumActive)
-            {
-                if (chromium.CoreWebView2?.CanGoBack == true) chromium.GoBack();
-                else if (index >= 0) { chromiumActive = false; chromium.Visible = false; if (contentRoot != null) contentRoot.Visible = true; GoTo(history[index]); }
-            }
-            else if (CanGoBack) GoTo(history[index - 1]);
-        }
-        public void GoForward() { if (chromiumActive) { if (chromium.CoreWebView2?.CanGoForward == true) chromium.GoForward(); } else if (CanGoForward) GoTo(history[index + 1]); }
+        public void GoBack() { if (CanGoBack) GoTo(history[index - 1]); }
+        public void GoForward() { if (CanGoForward) GoTo(history[index + 1]); }
 
         void GoTo(HistoryItem t)
         {
@@ -312,14 +199,12 @@ namespace NativeBrowser.Browsing
 
         public new void Refresh()
         {
-            if (chromiumActive && chromium?.CoreWebView2 != null) { chromium.CoreWebView2.Reload(); return; }
             if (index < 0) return;
             var ignore = LoadAsync(history[index].Request, 2, history[index]);
         }
 
         public void Stop()
         {
-            if (chromiumActive && chromium?.CoreWebView2 != null) chromium.CoreWebView2.Stop();
             if (cts != null) cts.Cancel();
             imgCts.Cancel();
             imgCts = new CancellationTokenSource();
@@ -327,7 +212,7 @@ namespace NativeBrowser.Browsing
             SetStatus("Stopped");
         }
 
-        public string GetSourceUrl() { return chromiumActive ? Url?.AbsoluteUri : page != null ? page.FinalUri.AbsoluteUri : null; }
+        public string GetSourceUrl() { return page != null ? page.FinalUri.AbsoluteUri : null; }
 
         public void ScrollToAnchor(string id)
         {
@@ -543,7 +428,6 @@ namespace NativeBrowser.Browsing
 
         void ShowPage(PageData p, int kind, HistoryItem target, int scrollY)
         {
-            if (contentRoot != null) contentRoot.Visible = true;
             page?.Runtime?.Deactivate();
             scriptTimer.Stop();
             page = p;
