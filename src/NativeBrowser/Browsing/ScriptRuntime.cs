@@ -24,11 +24,16 @@ namespace NativeBrowser.Browsing
         readonly Dictionary<int, Task<FetchResult>> requests = new Dictionary<int, Task<FetchResult>>();
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         readonly Uri baseUri;
+        readonly Action<Uri> navigate;
+        static readonly Dictionary<string, Dictionary<string, string>> storage =
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         bool active;
         bool disposed;
 
-        public ScriptRuntime(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null, Action titleChanged = null)
+        public ScriptRuntime(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null,
+            Action titleChanged = null, Action<Uri> navigate = null)
         {
+            this.navigate = navigate;
             dom = new ScriptDom(document, form, changed, focus, titleChanged);
             baseUri = document.BaseUri ?? new Uri("about:blank");
             modules = new ScriptModules(baseUri);
@@ -49,6 +54,8 @@ namespace NativeBrowser.Browsing
             engine.SetValue("__resolve", new Func<string, string>(Resolve));
             engine.SetValue("__url", new Func<string, string, string>(ResolveUrl));
             engine.SetValue("__location", baseUri.AbsoluteUri);
+            engine.SetValue("__navigate", new Action<string>(Navigate));
+            engine.SetValue("__storage", new Func<string, string, string, string>(Storage));
             engine.SetValue("__fetch", new Action<int, string, string, string>(Fetch));
             using (Stream stream = typeof(ScriptRuntime).Assembly.GetManifestResourceStream("NativeBrowser.Browsing.BrowserDom.js"))
             using (var reader = new StreamReader(stream))
@@ -145,6 +152,30 @@ namespace NativeBrowser.Browsing
             if (!string.IsNullOrEmpty(basis) && Uri.TryCreate(new Uri(basis, UriKind.Absolute), url, out result))
                 return result.AbsoluteUri;
             return Uri.TryCreate(url, UriKind.Absolute, out result) ? result.AbsoluteUri : "";
+        }
+
+        void Navigate(string url)
+        {
+            Uri target;
+            if (navigate != null && Uri.TryCreate(Resolve(url), UriKind.Absolute, out target)) navigate(target);
+        }
+
+        string Storage(string op, string key, string value)
+        {
+            if (baseUri.Scheme != "http" && baseUri.Scheme != "https") return null;
+            string origin = baseUri.GetLeftPart(UriPartial.Authority);
+            Dictionary<string, string> items;
+            if (!storage.TryGetValue(origin, out items)) storage[origin] = items = new Dictionary<string, string>();
+            switch (op)
+            {
+                case "get": return items.TryGetValue(key, out string found) ? found : null;
+                case "set": items[key] = value; break;
+                case "remove": items.Remove(key); break;
+                case "clear": items.Clear(); break;
+                case "length": return items.Count.ToString();
+                case "key": return int.TryParse(key, out int index) ? items.Keys.Skip(index).FirstOrDefault() : null;
+            }
+            return "";
         }
 
         void Fetch(int id, string url, string method, string body)

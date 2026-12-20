@@ -61,6 +61,18 @@ namespace NativeBrowser.Browsing
             el.Children.Clear();
         }
 
+        static DomNode Clone(DomNode node, bool deep)
+        {
+            if (node is DomText text) return new DomText(text.Data);
+            var source = node as DomElement;
+            if (source == null) return null;
+            var copy = new DomElement(source.TagName);
+            foreach (var attr in source.Attributes) copy.Attributes[attr.Key] = attr.Value;
+            if (deep)
+                foreach (DomNode child in source.Children) copy.AppendChild(Clone(child, true));
+            return copy;
+        }
+
         public string Call(string op, int id, string a, string b)
         {
             DomNode node = id >= 0 && id < nodes.Count ? nodes[id] : null;
@@ -72,10 +84,19 @@ namespace NativeBrowser.Browsing
                 case "body": return Id(doc.Body).ToString();
                 case "create": return Id(new DomElement(a)).ToString();
                 case "text": return Id(new DomText(a)).ToString();
+                case "clone": return node == null ? "-1" : Id(Clone(node, a == "true")).ToString();
                 case "type": return node is DomText ? "3" : node == doc.Root ? "9" : "1";
                 case "tag": return el == null ? "" : el.TagName.ToUpperInvariant();
                 case "parent": return Id(node?.Parent).ToString();
                 case "children": return el == null ? "" : Children(el);
+                case "byId":
+                    return Id(doc.GetElementById(a)).ToString();
+                case "query":
+                    if (el == null || string.IsNullOrWhiteSpace(a)) return "";
+                    var selectors = CssParser.ParseSelectorList(a);
+                    return string.Join(",", el.Descendants()
+                        .Where(e => selectors.Any(s => StyleEngine.MatchesParsed(s, e))).Select(e => Id(e)));
+                case "matches": return StyleEngine.MatchesSelector(a, el) ? "true" : "false";
                 case "get": return el?.GetAttribute(a);
                 case "focus": if (el != null) focus?.Invoke(el); break;
                 case "style": return el != null && el.Style.ContainsKey(a) ? el.Style[a] : "";
@@ -119,8 +140,42 @@ namespace NativeBrowser.Browsing
                 case "remove":
                     if (node?.Parent != null) { node.Parent.Children.Remove(node); node.Parent = null; changed(); }
                     break;
-                case "value": return el == null ? "" : form.GetText(el, el.GetAttribute("value") ?? (el.TagName == "textarea" ? el.TextContent() : ""));
-                case "valueSet": if (el != null) { form.SetText(el, a); changed(); } break;
+                case "value":
+                    if (el == null) return "";
+                    if (el.TagName == "select")
+                    {
+                        var options = FormSupport.Options(el);
+                        var selected = form.GetSelection(el, FormSupport.DefaultSelection(el));
+                        return selected.Count > 0 && selected[0] >= 0 && selected[0] < options.Count
+                            ? FormSupport.OptionValue(options[selected[0]]) : "";
+                    }
+                    return form.GetText(el, el.GetAttribute("value") ?? (el.TagName == "textarea" ? el.TextContent() : ""));
+                case "valueSet":
+                    if (el != null)
+                    {
+                        if (el.TagName == "select")
+                        {
+                            var opts = FormSupport.Options(el);
+                            int index = opts.FindIndex(o => FormSupport.OptionValue(o) == a);
+                            form.SetSelection(el, index < 0 ? new List<int>() : new List<int> { index });
+                        }
+                        else form.SetText(el, a);
+                        changed();
+                    }
+                    break;
+                case "selectedIndex":
+                    if (el == null) return "-1";
+                    var selection = form.GetSelection(el, FormSupport.DefaultSelection(el));
+                    return selection.Count == 0 ? "-1" : selection[0].ToString();
+                case "selectedIndexSet":
+                    int selectedIndex;
+                    if (el != null && int.TryParse(a, out selectedIndex))
+                    {
+                        form.SetSelection(el, selectedIndex >= 0 && selectedIndex < FormSupport.Options(el).Count
+                            ? new List<int> { selectedIndex } : new List<int>());
+                        changed();
+                    }
+                    break;
                 case "checked": return el != null && form.GetChecked(el, el.HasAttribute("checked")) ? "true" : "false";
                 case "checkedSet": if (el != null) { form.SetChecked(el, a == "true"); changed(); } break;
                 case "title": return doc.Title;

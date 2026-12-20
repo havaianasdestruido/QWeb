@@ -22,6 +22,7 @@ class Program
         var noScript = HtmlParser.Parse("<noscript><meta http-equiv='refresh' content='0;url=/retry'></noscript>");
         Check(NativeWebView.InsideNoScript(noScript.Root.FirstDescendant("meta")), "noscript refresh ignored");
         var doc = HtmlParser.Parse("<html><head><title>Before</title></head><body><button id='b'>Go</button><p id='p'>Old</p></body></html>");
+        doc.BaseUri = new Uri("https://example.test/page");
         int changes = 0;
         using (var runtime = new ScriptRuntime(doc, new FormState(), () => changes++))
         {
@@ -43,6 +44,12 @@ class Program
             Check(doc.Title == "ok", "DOM conveniences");
             runtime.Execute("document.title = atob(btoa('hello')) + ':' + document.querySelector('body > p').id;");
             Check(doc.Title == "hello:p", "base64 and child selector");
+            runtime.Execute("let order = []; document.body.addEventListener('sample', () => order.push('capture'), true); p.addEventListener('sample', () => order.push('target'), {once:true}); document.body.addEventListener('sample', () => order.push('bubble')); p.dispatchEvent(new Event('sample', {bubbles:true})); document.title = order.join(',');");
+            Check(doc.Title == "capture,target,bubble", "event propagation");
+            runtime.Execute("let copy = p.cloneNode(true); copy.id = 'copy'; document.body.append(copy, 'tail'); document.title = copy.isConnected + ':' + copy.textContent;");
+            Check(doc.Title == "true:Clicked", "clone and append");
+            runtime.Execute("let u = new URL('https://example.test/'); u.searchParams.set('q', 'two words'); localStorage.setItem('key', 'value'); document.title = u.search + ':' + localStorage.getItem('key');");
+            Check(doc.Title == "?q=two+words:value", "URL parameters and storage");
             runtime.Execute("p.style.backgroundColor = 'red';");
             Check(doc.GetElementById("p").GetAttribute("style").Contains("background-color:red"), "style mutation");
             runtime.Execute("fetch('data:text/plain,hello').then(r => r.text()).then(t => document.title = t);");

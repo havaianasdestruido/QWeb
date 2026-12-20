@@ -498,6 +498,10 @@ namespace NativeBrowser.Browsing
                     p.Title = p.Doc.Title;
                     DocumentTitle = p.Title;
                     TitleChanged?.Invoke(this, p.Title);
+                }, uri =>
+                {
+                    if (page == p && !IsDisposed && IsHandleCreated)
+                        BeginInvoke(new Action(() => { if (page == p) Navigate(new NavRequest { Uri = uri, Referrer = p.FinalUri }); }));
                 });
                 scriptPages.Add(p);
                 p.Runtime.Activate();

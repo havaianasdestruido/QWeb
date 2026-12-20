@@ -16,6 +16,7 @@ class Event {
     }
     preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
     stopPropagation() { this.__stop = true; }
+    stopImmediatePropagation() { this.__stop = this.__immediate = true; }
 }
 class EventTarget {
     addEventListener(type, fn, options) {
@@ -23,24 +24,33 @@ class EventTarget {
         let map = __listeners.get(this);
         if (!map) __listeners.set(this, map = new Map());
         let list = map.get(type) || [];
-        if (!list.some(x => x.fn === fn)) list.push({fn, once: !!(options && options.once)});
+        let capture = typeof options === "boolean" ? options : !!(options && options.capture);
+        if (!list.some(x => x.fn === fn && x.capture === capture))
+            list.push({fn, capture, once: !!(options && options.once)});
         map.set(type, list);
     }
-    removeEventListener(type, fn) {
+    removeEventListener(type, fn, options) {
         let map = __listeners.get(this), list = map && map.get(type);
-        if (list) map.set(type, list.filter(x => x.fn !== fn));
+        let capture = typeof options === "boolean" ? options : !!(options && options.capture);
+        if (list) map.set(type, list.filter(x => x.fn !== fn || x.capture !== capture));
     }
     dispatchEvent(event) {
         event.target = this;
-        let current = this;
-        while (current) {
+        let path = [this], current = this;
+        while (current instanceof Node && current.parentNode) { current = current.parentNode; path.push(current); }
+        if (current instanceof Document) path.push(window);
+        function invoke(current, capture, phase) {
             event.currentTarget = current;
+            event.eventPhase = phase;
             let map = __listeners.get(current), list = map && map.get(event.type);
             if (list) for (let item of list.slice()) {
-                if (item.once) current.removeEventListener(event.type, item.fn);
+                if (item.capture !== capture) continue;
+                if (item.once) current.removeEventListener(event.type, item.fn, capture);
                 try { if (typeof item.fn === "function") item.fn.call(current, event); else item.fn.handleEvent(event); }
                 catch (e) { console.error(String(e)); }
+                if (event.__immediate) return;
             }
+            if (capture) return;
             let handler = current["on" + event.type];
             if (!handler && current instanceof Node && current.nodeType === 1) {
                 let source = current.getAttribute("on" + event.type);
@@ -53,9 +63,16 @@ class EventTarget {
                 try { if (handler.call(current, event) === false) event.preventDefault(); }
                 catch (e) { console.error(String(e)); }
             }
-            if (!event.bubbles || event.__stop) break;
-            current = current instanceof Document ? window : current.parentNode;
         }
+        for (let i = path.length - 1; i > 0 && !event.__stop; i--) invoke(path[i], true, 1);
+        if (!event.__stop) {
+            invoke(this, true, 2);
+            if (!event.__immediate) invoke(this, false, 2);
+        }
+        if (event.bubbles)
+            for (let i = 1; i < path.length && !event.__stop; i++) invoke(path[i], false, 3);
+        event.currentTarget = null;
+        event.eventPhase = 0;
         return !event.defaultPrevented;
     }
 }
@@ -66,6 +83,8 @@ class Node extends EventTarget {
     get nodeName() { return this.nodeType === 3 ? "#text" : this.nodeType === 9 ? "#document" : this.tagName; }
     get parentNode() { return __wrap(__call("parent", this.__id)); }
     get parentElement() { let p = this.parentNode; return p && p.nodeType === 1 ? p : null; }
+    get ownerDocument() { return this.nodeType === 9 ? null : document; }
+    get isConnected() { for (let n = this; n; n = n.parentNode) if (n === document) return true; return false; }
     get childNodes() { return __list(__call("children", this.__id)); }
     get children() { return this.childNodes.filter(n => n.nodeType === 1); }
     get firstChild() { return this.childNodes[0] || null; }
@@ -77,6 +96,12 @@ class Node extends EventTarget {
         let c = this.parentNode && this.parentNode.childNodes;
         return c ? c[c.indexOf(this) + 1] || null : null;
     }
+    get previousSibling() {
+        let c = this.parentNode && this.parentNode.childNodes;
+        return c ? c[c.indexOf(this) - 1] || null : null;
+    }
+    get nodeValue() { return this.nodeType === 3 ? this.textContent : null; }
+    set nodeValue(v) { if (this.nodeType === 3) this.textContent = v == null ? "" : v; }
     get textContent() { return __call("content", this.__id); }
     set textContent(v) { __call("contentSet", this.__id, v); }
     get innerText() { return this.textContent; }
@@ -95,6 +120,18 @@ class Node extends EventTarget {
     set value(v) { __call("valueSet", this.__id, v); }
     get checked() { return __call("checked", this.__id) === "true"; }
     set checked(v) { __call("checkedSet", this.__id, !!v); }
+    get selectedIndex() { return Number(__call("selectedIndex", this.__id)); }
+    set selectedIndex(v) { __call("selectedIndexSet", this.__id, v); }
+    cloneNode(deep = false) { return __wrap(__call("clone", this.__id, !!deep)); }
+    append(...nodes) { for (let n of nodes) this.appendChild(n instanceof Node ? n : document.createTextNode(n)); }
+    prepend(...nodes) {
+        let before = this.firstChild;
+        for (let n of nodes) this.insertBefore(n instanceof Node ? n : document.createTextNode(n), before);
+    }
+    replaceChildren(...nodes) {
+        for (let n of this.childNodes) this.removeChild(n);
+        this.append(...nodes);
+    }
     get classList() {
         let el = this, read = () => el.className.split(/\s+/).filter(Boolean);
         return {
@@ -151,52 +188,14 @@ class Node extends EventTarget {
     removeChild(n) { if (n.parentNode === this) __call("remove", n.__id); return n; }
     remove() { __call("remove", this.__id); }
     focus() { __active = this; __call("focus", this.__id); }
-    querySelectorAll(s) { return __query(this, s); }
+    querySelectorAll(s) { return __list(__call("query", this.__id, s)); }
     querySelector(s) { return this.querySelectorAll(s)[0] || null; }
-    matches(s) { return String(s).split(",").some(part => __matches(this, part.trim())); }
+    matches(s) { return __call("matches", this.__id, s) === "true"; }
     closest(s) { for (let n = this; n && n.nodeType === 1; n = n.parentElement) if (n.matches(s)) return n; return null; }
     contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
     getElementsByTagName(s) { return this.querySelectorAll(s); }
     getElementsByClassName(s) { return this.querySelectorAll("." + s.trim().split(/\s+/).join(".")); }
     click() { this.dispatchEvent(new Event("click", {bubbles:true, cancelable:true})); }
-}
-function __matches(node, selector) {
-    if (node.nodeType !== 1) return false;
-    let tag = selector.match(/^(\*|[\w-]+)/);
-    if (tag && tag[0] !== "*" && node.tagName !== tag[0].toUpperCase()) return false;
-    let parts = selector.slice(tag ? tag[0].length : 0).match(/#[\w-]+|\.[\w-]+|\[[^\]]+\]/g) || [];
-    if ((tag ? tag[0].length : 0) + parts.join("").length !== selector.length) return false;
-    return parts.every(p => {
-        if (p[0] === "#") return node.id === p.slice(1);
-        if (p[0] === ".") return node.classList.contains(p.slice(1));
-        let m = p.match(/^\[([^=\s]+)(?:\s*=\s*["']?([^"'\]]*)["']?)?\]$/);
-        return m && (m[2] === undefined ? node.hasAttribute(m[1]) : node.getAttribute(m[1]) === m[2]);
-    });
-}
-function __query(root, selector) {
-    let groups = String(selector).split(",").map(s => s.trim().replace(/\s*>\s*/g, " > ").split(/\s+/)), result = [];
-    function match(n, parts) {
-        if (!__matches(n, parts[parts.length - 1])) return false;
-        let p = n.parentElement;
-        for (let i = parts.length - 2; i >= 0; i--) {
-            if (parts[i] === ">") {
-                if (!p || --i < 0 || !__matches(p, parts[i])) return false;
-                p = p.parentElement;
-                continue;
-            }
-            while (p && !__matches(p, parts[i])) p = p.parentElement;
-            if (!p) return false;
-            p = p.parentElement;
-        }
-        return true;
-    }
-    function visit(n) {
-        for (let c of n.children) {
-            if (groups.some(g => match(c, g))) result.push(c);
-            visit(c);
-        }
-    }
-    visit(root); return result;
 }
 class Document extends Node {
     get readyState() { return __readyState; }
@@ -208,7 +207,7 @@ class Document extends Node {
     set title(v) { __call("titleSet", 0, v); }
     createElement(tag) { return __wrap(__call("create", 0, tag)); }
     createTextNode(text) { return __wrap(__call("text", 0, text)); }
-    getElementById(id) { return this.querySelectorAll("[id]").find(n => n.id === String(id)) || null; }
+    getElementById(id) { return __wrap(__call("byId", 0, id)); }
 }
 var document = __wrap(0);
 var __active = null;
@@ -272,20 +271,12 @@ window.HTMLElement = Node;
 window.Document = Document;
 window.EventTarget = EventTarget;
 window.navigator = { userAgent: "NativeBrowser/1.0", language: "en-US", languages: ["en-US"], onLine: true };
-window.location = {
-    href: __location,
-    toString() { return this.href; }
-};
 function __urlParts(value) {
     let match = String(value).match(/^([a-z][a-z\d+.-]*:)(?:\/\/([^/?#]*))?([^?#]*)(\?[^#]*)?(#.*)?$/i);
     if (!match) throw new TypeError("Invalid URL");
     return {protocol: match[1], host: match[2] || "", pathname: match[3] || "/",
         search: match[4] || "", hash: match[5] || ""};
 }
-Object.assign(window.location, __urlParts(__location));
-window.location.origin = window.location.host ? window.location.protocol + "//" + window.location.host : "null";
-window.location.hostname = window.location.host.replace(/:\d+$/, "");
-window.location.port = (window.location.host.match(/:(\d+)$/) || [,""])[1];
 class URLSearchParams {
     constructor(input = "") {
         this.entriesList = [];
@@ -299,13 +290,14 @@ class URLSearchParams {
             for (let pair of input) this.append(pair[0], pair[1]);
         } else if (input) for (let k of Object.keys(input)) this.append(k, input[k]);
     }
-    append(k, v) { this.entriesList.push([String(k), String(v)]); }
+    append(k, v) { this.entriesList.push([String(k), String(v)]); if (this.changed) this.changed(); }
     get(k) { let p = this.entriesList.find(p => p[0] === String(k)); return p ? p[1] : null; }
     getAll(k) { return this.entriesList.filter(p => p[0] === String(k)).map(p => p[1]); }
     has(k) { return this.get(k) !== null; }
-    delete(k) { this.entriesList = this.entriesList.filter(p => p[0] !== String(k)); }
+    delete(k) { this.entriesList = this.entriesList.filter(p => p[0] !== String(k)); if (this.changed) this.changed(); }
     set(k, v) { k = String(k); let i = this.entriesList.findIndex(p => p[0] === k);
-        this.delete(k); this.entriesList.splice(i < 0 ? this.entriesList.length : i, 0, [k, String(v)]); }
+        this.entriesList = this.entriesList.filter(p => p[0] !== k);
+        this.entriesList.splice(i < 0 ? this.entriesList.length : i, 0, [k, String(v)]); if (this.changed) this.changed(); }
     entries() { return this.entriesList[Symbol.iterator](); }
     keys() { return this.entriesList.map(p => p[0])[Symbol.iterator](); }
     values() { return this.entriesList.map(p => p[1])[Symbol.iterator](); }
@@ -331,12 +323,36 @@ class URL {
     set search(v) { let p = __urlParts(this.href); this.href = p.protocol + (p.host ? "//" + p.host : "") + p.pathname + (v ? "?" + String(v).replace(/^\?/, "") : "") + p.hash; }
     get hash() { return __urlParts(this.href).hash; }
     get origin() { return this.host ? this.protocol + "//" + this.host : "null"; }
-    get searchParams() { return new URLSearchParams(this.search); }
+    get searchParams() {
+        let params = new URLSearchParams(this.search);
+        params.changed = () => { this.search = params.toString(); };
+        return params;
+    }
     toString() { return this.href; }
     toJSON() { return this.href; }
 }
 window.URL = URL;
 window.URLSearchParams = URLSearchParams;
+window.location = {
+    get href() { return __location; },
+    set href(value) { __navigate(String(value)); },
+    assign(value) { this.href = value; },
+    replace(value) { this.href = value; },
+    reload() { __navigate(__location); },
+    toString() { return this.href; }
+};
+for (let key of ["protocol", "host", "hostname", "port", "pathname", "search", "hash", "origin"])
+    Object.defineProperty(window.location, key, {get() { return new URL(__location)[key]; }});
+Object.defineProperty(document, "URL", {get() { return __location; }});
+Object.defineProperty(document, "baseURI", {get() { return __location; }});
+window.localStorage = {
+    get length() { return Number(__storage("length", "", "")); },
+    key(i) { return __storage("key", String(i), ""); },
+    getItem(k) { return __storage("get", String(k), ""); },
+    setItem(k, v) { __storage("set", String(k), String(v)); },
+    removeItem(k) { __storage("remove", String(k), ""); },
+    clear() { __storage("clear", "", ""); }
+};
 window.performance = { now: (() => { let start = Date.now(); return () => Date.now() - start; })() };
 window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 16);
 window.cancelAnimationFrame = clearTimeout;

@@ -240,6 +240,18 @@ Namespace NativeBrowser.Core
 
         ' ------------------------------------------------------------ selector matching
 
+        Public Shared Function MatchesSelector(selector As String, el As DomElement) As Boolean
+            If String.IsNullOrWhiteSpace(selector) OrElse el Is Nothing Then Return False
+            For Each parsed As ComplexSelector In CssParser.ParseSelectorList(selector)
+                If parsed.Compounds.Count > 0 AndAlso MatchesComplex(parsed, el) Then Return True
+            Next
+            Return False
+        End Function
+
+        Public Shared Function MatchesParsed(sel As ComplexSelector, el As DomElement) As Boolean
+            Return sel IsNot Nothing AndAlso sel.Compounds.Count > 0 AndAlso MatchesComplex(sel, el)
+        End Function
+
         Private Shared Function MatchesComplex(sel As ComplexSelector, el As DomElement) As Boolean
             Return MatchFrom(sel, sel.Compounds.Count - 1, el)
         End Function
