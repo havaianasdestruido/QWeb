@@ -240,7 +240,25 @@ namespace NativeBrowser.Rendering
                 sumMax += colMax[k];
             }
             var colW = new int[ncols];
-            if (sumMax <= area)
+            float totalPct = 0;
+            for (int k = 0; k < ncols; k++) totalPct += colPct[k];
+            if (totalPct > 0 && totalPct <= 100 && b.HasW)
+            {
+                int remaining = area;
+                for (int k = 0; k < ncols; k++)
+                    if (colPct[k] > 0) { colW[k] = (int)(area * colPct[k] / 100); remaining -= colW[k]; }
+                int weight = 0;
+                for (int k = 0; k < ncols; k++) if (colPct[k] == 0) weight += Math.Max(1, colMax[k]);
+                for (int k = 0; k < ncols && weight > 0; k++)
+                {
+                    if (colPct[k] != 0) continue;
+                    int w = Math.Max(1, colMax[k]);
+                    colW[k] = remaining * w / weight;
+                    remaining -= colW[k];
+                    weight -= w;
+                }
+            }
+            else if (sumMax <= area)
             {
                 if (autoWidth) Array.Copy(colMax, colW, ncols);
                 else

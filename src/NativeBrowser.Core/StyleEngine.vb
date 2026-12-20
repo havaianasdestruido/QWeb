@@ -62,7 +62,7 @@ Namespace NativeBrowser.Core
             "small{font-size:smaller}big{font-size:larger}sub,sup{font-size:smaller}mark{background-color:#ff0;color:#000}",
             "center{text-align:center}",
             "ul{list-style-type:disc}ul ul{list-style-type:circle}ul ul ul{list-style-type:square}ol{list-style-type:decimal}",
-            "fieldset{margin:0 2px;padding:.35em .75em .625em}",
+            "fieldset{margin:0 2px;padding:.35em .75em .625em;border:2px groove #c0c0c0}legend{padding:0 2px}",
             "button,input,select,textarea{font:13.333px 'Segoe UI',Tahoma,Arial,sans-serif}"})
 
         Private Shared ReadOnly UaSheet As CssStylesheet = CssParser.Parse(UaCss)

@@ -557,22 +557,35 @@ namespace NativeBrowser.Rendering
                 var c = n as DomElement;
                 if (c != null && c.TagName == "legend") { legend = c; break; }
             }
-            Font f = GetFont(e);
-            var gb = new GroupBox();
-            gb.Font = f;
-            gb.ForeColor = ColorOf(e);
-            gb.FlatStyle = FlatStyle.System;
-            gb.Text = legend != null ? System.Text.RegularExpressions.Regex.Replace(legend.TextContent(), @"\s+", " ").Trim() : "";
-            gb.Tag = e;
-            controlCount++;
-            int boxW = b.HasW ? b.ContentW + b.PL + b.PR : availW - b.ML - b.MR;
-            int padX = (int)(8 * zoom) + b.PL, padB = (int)(6 * zoom) + b.PB;
-            int innerTop = f.Height + (int)(4 * zoom) + b.PT;
-            int innerW = Math.Max(0, boxW - 2 * padX + b.PL - b.PR);
-            cont.Controls.Add(gb);
-            int ch = LayoutChildren(e, gb, padX, innerTop, innerW);
-            int h = ApplyHeight(innerTop + ch + padB, b, e);
-            gb.SetBounds(left + b.ML, top, Math.Max(20, boxW), h);
+            int boxW = b.ContentW + b.PL + b.PR + b.BL + b.BR;
+            var outer = new BoxPanel { Tag = e };
+            var border = NewBox(e, b, null);
+            cont.Controls.Add(outer);
+            outer.Controls.Add(border);
+            int legendHeight = legend == null ? 0 : GetFont(legend).Height;
+            int borderTop = Math.Max(0, (legendHeight - b.BT) / 2);
+            int innerTop = b.BT + b.PT;
+            int ch = LayoutChildren(e, border, b.BL + b.PL, innerTop, b.ContentW);
+            int borderHeight = ApplyHeight(innerTop + ch + b.PB + b.BB, b, e);
+            border.SetBounds(0, borderTop, Math.Max(1, boxW), borderHeight);
+            if (legend != null)
+            {
+                Box lb = CalcBox(legend, b.ContentW, true);
+                int lw = lb.ContentW + lb.PL + lb.PR + lb.BL + lb.BR;
+                var label = new BoxPanel();
+                for (DomElement p = e; p != null; p = p.Parent)
+                {
+                    Color? bg = BgOf(p);
+                    if (bg.HasValue) { label.BackColor = bg.Value; break; }
+                }
+                if (label.BackColor == Color.Transparent) label.BackColor = PageBackground;
+                outer.Controls.Add(label);
+                int lh = LayoutChildren(legend, label, lb.PL, lb.PT, lb.ContentW);
+                label.SetBounds(b.BL + b.PL, 0, Math.Max(1, lw), Math.Max(legendHeight, lh + lb.PT + lb.PB));
+                label.BringToFront();
+            }
+            int h = borderTop + borderHeight;
+            outer.SetBounds(left + b.ML, top, Math.Max(1, boxW), h);
             return h;
         }
 
