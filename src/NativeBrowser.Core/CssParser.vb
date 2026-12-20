@@ -178,7 +178,7 @@ Namespace NativeBrowser.Core
         End Function
 
         Private Shared Function AltMatches(alt As String) As Boolean
-            If alt.StartsWith("not ", StringComparison.Ordinal) Then Return False
+            If alt.StartsWith("not ", StringComparison.Ordinal) Then Return Not AltMatches(alt.Substring(4).Trim())
             Dim parts As String() = alt.Replace(" and ", "&").Split("&"c)
             For Each raw As String In parts
                 Dim p As String = raw.Trim()
@@ -196,14 +196,43 @@ Namespace NativeBrowser.Core
                                 If CssValues.ViewportWidth < MediaPx(val) Then Return False
                             Case "max-width"
                                 If CssValues.ViewportWidth > MediaPx(val) Then Return False
+                            Case "width"
+                                If CssValues.ViewportWidth <> MediaPx(val) Then Return False
+                            Case "min-height"
+                                If CssValues.ViewportHeight < MediaPx(val) Then Return False
+                            Case "max-height"
+                                If CssValues.ViewportHeight > MediaPx(val) Then Return False
+                            Case "height"
+                                If CssValues.ViewportHeight <> MediaPx(val) Then Return False
+                            Case "orientation"
+                                Dim orientation As String = If(CssValues.ViewportWidth > CssValues.ViewportHeight, "landscape", "portrait")
+                                If val <> orientation Then Return False
                             Case "prefers-color-scheme"
-                                If val = "dark" Then Return False
+                                If val <> "light" Then Return False
                             Case "prefers-reduced-motion"
-                                If val = "reduce" Then Return False
-                            Case "hover"
-                                If val = "none" Then Return False
+                                If val <> "no-preference" Then Return False
+                            Case "hover", "any-hover"
+                                If val <> "hover" Then Return False
+                            Case "pointer", "any-pointer"
+                                If val <> "fine" Then Return False
+                            Case Else
+                                Return False
+                        End Select
+                    Else
+                        Dim range As Match = Regex.Match(inner, "^(width|height)\s*(<=|>=|<|>|=)\s*(.+)$")
+                        If Not range.Success Then Return False
+                        Dim actual As Single = If(range.Groups(1).Value = "width", CssValues.ViewportWidth, CssValues.ViewportHeight)
+                        Dim limit As Single = MediaPx(range.Groups(3).Value)
+                        Select Case range.Groups(2).Value
+                            Case "<" : If actual >= limit Then Return False
+                            Case "<=" : If actual > limit Then Return False
+                            Case ">" : If actual <= limit Then Return False
+                            Case ">=" : If actual < limit Then Return False
+                            Case "=" : If actual <> limit Then Return False
                         End Select
                     End If
+                Else
+                    Return False
                 End If
             Next
             Return True

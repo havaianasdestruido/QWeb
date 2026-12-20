@@ -27,6 +27,11 @@ class Program
         Check(CssValues.TryLength("min(20vw, max(10px, 2em))", 16, 600, ref minimum) && minimum > 0, "CSS min and max");
         Check(!CssValues.TryLength("calc(10px / 0)", 16, 600, ref invalid), "CSS division by zero");
         Check(CssValues.ParseColor("#ff000080").Value.A == 128 && CssValues.ParseColor("rgba(0, 0, 255, 50%)").Value.A == 128 && CssValues.ParseColor("hsl(120 100% 50% / 0.25)").Value.A == 64, "CSS color alpha");
+        int oldWidth = CssValues.ViewportWidth, oldHeight = CssValues.ViewportHeight;
+        CssValues.ViewportWidth = 800; CssValues.ViewportHeight = 600;
+        var media = CssParser.Parse("@media (width >= 700px) and (orientation: landscape) { a { color:red } } @media (max-height: 500px) { b { color:blue } } @media (unknown: value) { c { color:red } }");
+        Check(media.Rules.Count == 1, "media ranges and orientation");
+        CssValues.ViewportWidth = oldWidth; CssValues.ViewportHeight = oldHeight;
         var justifyDoc = HtmlParser.Parse("<div style='width:130px;text-align:justify'>one two three four five six seven eight nine ten</div>");
         StyleEngine.Apply(justifyDoc, new List<CssStylesheet>());
         using (var root = new NativeRenderer(new RenderContext { Doc = justifyDoc, Form = new FormState() }).Build(500, out int justifyHeight))
