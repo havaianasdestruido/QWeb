@@ -22,7 +22,7 @@ Namespace NativeBrowser.Core
 
         ' ---------------------------------------------------------------- colors
 
-        ''' <summary>Returns Nothing when the text is not a color. Alpha is flattened (transparent or opaque).</summary>
+        ''' <summary>Returns Nothing when the text is not a color.</summary>
         Public Shared Function ParseColor(value As String) As Color?
             If value Is Nothing Then Return Nothing
             Dim v As String = value.Trim().ToLowerInvariant()
@@ -53,11 +53,8 @@ Namespace NativeBrowser.Core
                 Dim r As Integer = Convert.ToInt32(h.Substring(0, 2), 16)
                 Dim g As Integer = Convert.ToInt32(h.Substring(2, 2), 16)
                 Dim b As Integer = Convert.ToInt32(h.Substring(4, 2), 16)
-                If h.Length = 8 Then
-                    Dim a As Integer = Convert.ToInt32(h.Substring(6, 2), 16)
-                    If a < 20 Then Return Color.Transparent
-                End If
-                Return Color.FromArgb(r, g, b)
+                Dim alpha As Integer = If(h.Length = 8, Convert.ToInt32(h.Substring(6, 2), 16), 255)
+                Return Color.FromArgb(alpha, r, g, b)
             Catch ex As FormatException
                 Return Nothing
             End Try
@@ -85,14 +82,15 @@ Namespace NativeBrowser.Core
                 If parts(i).EndsWith("%") Then f = f * 2.55F
                 rgb(i) = Math.Max(0, Math.Min(255, CInt(Math.Round(f))))
             Next
+            Dim alpha As Integer = 255
             If parts.Length >= 4 Then
                 Dim a As Single
                 If ParseNumber(parts(3), a) Then
                     If parts(3).EndsWith("%") Then a = a / 100.0F
-                    If a < 0.08F Then Return Color.Transparent
+                    alpha = CInt(Math.Round(Math.Max(0, Math.Min(1, a)) * 255))
                 End If
             End If
-            Return Color.FromArgb(rgb(0), rgb(1), rgb(2))
+            Return Color.FromArgb(alpha, rgb(0), rgb(1), rgb(2))
         End Function
 
         Private Shared Function ParseHsl(v As String) As Color?
@@ -117,7 +115,15 @@ Namespace NativeBrowser.Core
                 Case 4 : r1 = x : g1 = 0 : b1 = c
                 Case Else : r1 = c : g1 = 0 : b1 = x
             End Select
-            Return Color.FromArgb(CInt(Math.Round((r1 + m) * 255)), CInt(Math.Round((g1 + m) * 255)), CInt(Math.Round((b1 + m) * 255)))
+            Dim alpha As Integer = 255
+            If parts.Length >= 4 Then
+                Dim a As Single
+                If ParseNumber(parts(3), a) Then
+                    If parts(3).EndsWith("%") Then a /= 100.0F
+                    alpha = CInt(Math.Round(Math.Max(0, Math.Min(1, a)) * 255))
+                End If
+            End If
+            Return Color.FromArgb(alpha, CInt(Math.Round((r1 + m) * 255)), CInt(Math.Round((g1 + m) * 255)), CInt(Math.Round((b1 + m) * 255)))
         End Function
 
         ' ---------------------------------------------------------------- lengths

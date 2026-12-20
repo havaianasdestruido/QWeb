@@ -165,7 +165,7 @@ namespace NativeBrowser.Rendering
             {
                 btn.FlatStyle = FlatStyle.Standard;
                 btn.UseVisualStyleBackColor = false;
-                btn.BackColor = bg.Value;
+                btn.BackColor = Blend(bg.Value, BackgroundUnder(e.Parent));
                 btn.ForeColor = ColorOf(e);
             }
             btn.Size = Fit(e, natW, natH, availW);
@@ -191,7 +191,7 @@ namespace NativeBrowser.Rendering
             tb.ReadOnly = e.HasAttribute("readonly");
             tb.Enabled = !e.HasAttribute("disabled");
             Color? bg = BgOf(e);
-            if (bg.HasValue) tb.BackColor = bg.Value;
+            if (bg.HasValue) tb.BackColor = Blend(bg.Value, BackgroundUnder(e.Parent));
             int size = AttrInt(e, "size", 20);
             if (size <= 0) size = 20;
             int natW = Measure("0000000000", f) / 10 * size + 8;
@@ -220,7 +220,7 @@ namespace NativeBrowser.Rendering
             tb.ReadOnly = e.HasAttribute("readonly");
             tb.Enabled = !e.HasAttribute("disabled");
             Color? bg = BgOf(e);
-            if (bg.HasValue) tb.BackColor = bg.Value;
+            if (bg.HasValue) tb.BackColor = Blend(bg.Value, BackgroundUnder(e.Parent));
             int cols = Math.Max(1, AttrInt(e, "cols", 20)), rows = Math.Max(1, AttrInt(e, "rows", 2));
             tb.Size = Fit(e, Measure("0000000000", f) / 10 * cols + SystemInformation.VerticalScrollBarWidth + 6, rows * f.Height + 8, availW);
             tb.TextChanged += (s, a) => { ctx.Form.SetText(e, tb.Text); ctx.Dispatch(e, "input"); };

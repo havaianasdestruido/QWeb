@@ -137,7 +137,7 @@ namespace NativeBrowser.Rendering
             root = rootPanel;
             DomElement body = ctx.Doc.Body;
             Color? bg = BgOf(body) ?? BgOf(ctx.Doc.Html);
-            PageBackground = bg ?? Color.White;
+            PageBackground = Blend(bg ?? Color.White, Color.White);
             rootPanel.BackColor = PageBackground;
             int h = 0;
             if (body != null)
@@ -238,7 +238,32 @@ namespace NativeBrowser.Rendering
         Color ColorOf(DomElement e)
         {
             Color? c = CssValues.ParseColor(S(e, "color"));
-            return c.HasValue && c.Value.A > 0 ? c.Value : Color.Black;
+            if (!c.HasValue) return Color.Black;
+            return c.Value.A == 255 ? c.Value : Blend(c.Value, BackgroundUnder(e));
+        }
+
+        static Color Blend(Color foreground, Color background)
+        {
+            int a = foreground.A;
+            return Color.FromArgb((foreground.R * a + background.R * (255 - a) + 127) / 255,
+                (foreground.G * a + background.G * (255 - a) + 127) / 255,
+                (foreground.B * a + background.B * (255 - a) + 127) / 255);
+        }
+
+        Color BackgroundUnder(DomElement e)
+        {
+            if (e == null) return PageBackground;
+            var layers = new Stack<Color>();
+            for (DomElement p = e; p != null; p = p.Parent)
+            {
+                Color? c = CssValues.ParseColor(S(p, "background-color"));
+                if (!c.HasValue || c.Value.A == 0) continue;
+                layers.Push(c.Value);
+                if (c.Value.A == 255) break;
+            }
+            Color result = Color.White;
+            while (layers.Count > 0) result = Blend(layers.Pop(), result);
+            return result;
         }
 
         Color? BgOf(DomElement e)
@@ -314,7 +339,7 @@ namespace NativeBrowser.Rendering
             string c = S(e, "border-" + side + "-color");
             if (c == null || c == "currentcolor") return ColorOf(e);
             Color? col = CssValues.ParseColor(c);
-            return col.HasValue && col.Value.A > 0 ? col.Value : ColorOf(e);
+            return col.HasValue ? col.Value : ColorOf(e);
         }
 
         Box CalcBox(DomElement e, int availW, bool shrink)
