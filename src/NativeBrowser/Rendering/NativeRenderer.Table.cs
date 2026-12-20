@@ -257,6 +257,23 @@ namespace NativeBrowser.Rendering
                     remaining -= colW[k];
                     weight -= w;
                 }
+                // Preserve header words when percentage hints are too narrow.
+                var headerMin = new int[ncols];
+                foreach (Cell c in cells)
+                    if (c.CS == 1 && c.El.TagName == "th")
+                        headerMin[c.C] = Math.Max(headerMin[c.C], c.Min);
+                for (int k = 0; k < ncols; k++)
+                {
+                    int need = Math.Max(0, headerMin[k] - colW[k]);
+                    for (int donor = 0; donor < ncols && need > 0; donor++)
+                    {
+                        if (donor == k) continue;
+                        int take = Math.Min(need, Math.Max(0, colW[donor] - headerMin[donor]));
+                        colW[donor] -= take;
+                        colW[k] += take;
+                        need -= take;
+                    }
+                }
             }
             else if (sumMax <= area)
             {

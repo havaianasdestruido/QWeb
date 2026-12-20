@@ -50,10 +50,12 @@ class Program
 
     static void RenderSite()
     {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
         using (var view = new NativeWebView { Dock = DockStyle.Fill })
         using (var timeout = new System.Windows.Forms.Timer { Interval = 60000 })
         {
+            Application.ThreadException += (s, e) => { Console.Error.WriteLine(e.Exception); Environment.ExitCode = 1; form.Close(); };
             form.Controls.Add(view);
             timeout.Tick += (s, e) => { Environment.ExitCode = 1; form.Close(); };
             view.Navigated += (s, e) =>
