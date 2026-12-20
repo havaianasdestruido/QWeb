@@ -20,6 +20,8 @@ namespace NativeBrowser.Controls
         public readonly List<TabItem> Tabs = new List<TabItem>();
         int selected = -1, hoverTab = -1;
         bool hoverClose, hoverNew;
+        readonly Timer loadingTimer = new Timer { Interval = 40 };
+        int loadingAngle;
 
         public event EventHandler SelectedChanged;
         public event EventHandler<int> CloseRequested;
@@ -33,6 +35,25 @@ namespace NativeBrowser.Controls
                      ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Color.Transparent;
             Font = new Font("Segoe UI", 9f);
+            loadingTimer.Tick += (s, e) =>
+            {
+                if (!Tabs.Exists(t => t.Loading)) { loadingTimer.Stop(); return; }
+                loadingAngle = (loadingAngle + 24) % 360;
+                Invalidate();
+            };
+        }
+
+        public void UpdateLoading()
+        {
+            if (Tabs.Exists(t => t.Loading)) loadingTimer.Start();
+            else loadingTimer.Stop();
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) loadingTimer.Dispose();
+            base.Dispose(disposing);
         }
 
         public int SelectedIndex
@@ -113,8 +134,14 @@ namespace NativeBrowser.Controls
                         using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r.Left + 1, r.Bottom - 1, r.Width - 1, 2);
 
                     int x = r.Left + 8;
-                    if (Tabs[i].Icon != null) g.DrawImage(Tabs[i].Icon, new Rectangle(x, r.Top + (r.Height - 16) / 2 + 1, 16, 16));
-                    else IconPainter.Globe(g, new Rectangle(x, r.Top + (r.Height - 16) / 2 + 1, 16, 16));
+                    var icon = new Rectangle(x, r.Top + (r.Height - 16) / 2 + 1, 16, 16);
+                    if (Tabs[i].Loading)
+                    {
+                        using (var pen = new Pen(Color.FromArgb(55, 115, 185), 2f))
+                            g.DrawArc(pen, Rectangle.Inflate(icon, -2, -2), loadingAngle, 260);
+                    }
+                    else if (Tabs[i].Icon != null) g.DrawImage(Tabs[i].Icon, icon);
+                    else IconPainter.Globe(g, icon);
                     x += 21;
                     var tr = new Rectangle(x, r.Top, r.Right - x - 22, r.Height);
                     string t = Tabs[i].Loading ? "Connecting…" : Tabs[i].Title;

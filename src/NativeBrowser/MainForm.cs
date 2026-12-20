@@ -111,7 +111,7 @@ namespace NativeBrowser
             v.TitleChanged += (s, t) => { item.Title = t; tabs.Invalidate(); if (Current == v) SyncChrome(); };
             v.Navigated += (s, e) => { if (Current == v) SyncChrome(); };
             v.Navigating += (s, u) => { if (Current == v) addr.Url = u.OriginalString; };
-            v.LoadingChanged += (s, e) => { item.Loading = v.IsLoading; tabs.Invalidate(); if (Current == v) SyncChrome(); };
+            v.LoadingChanged += (s, e) => { item.Loading = v.IsLoading; tabs.UpdateLoading(); if (Current == v) SyncChrome(); };
             v.StatusTextChanged += (s, t) => { if (Current == v) statusText.Text = t; };
             v.FaviconChanged += (s, e) => { item.Icon = v.Favicon; tabs.Invalidate(); if (Current == v) SyncChrome(); };
             v.ZoomChanged += (s, e) => { if (Current == v) SyncChrome(); };
