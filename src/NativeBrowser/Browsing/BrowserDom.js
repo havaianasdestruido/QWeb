@@ -8,7 +8,7 @@ function __wrap(id) {
     if (id < 0) return null;
     if (!__wrappers.has(id)) {
         let type = __call("type", id);
-        __wrappers.set(id, type === "9" || id === 0 ? new Document(id) : type === "11" ? new DocumentFragment(id) : type === "3" ? new Text(id) :
+        __wrappers.set(id, type === "9" || id === 0 ? new Document(id) : type === "11" && __call("tag", id) === "#shadow-root" ? new ShadowRoot(id) : type === "11" ? new DocumentFragment(id) : type === "3" ? new Text(id) :
             type === "8" ? new Comment(id) : type === "4" ? new CDATASection(id) : type === "7" ? new ProcessingInstruction(id) :
             __call("namespace", id) === "svg" ? new SVGElement(id) : __call("tag", id) === "TEMPLATE" ? new HTMLTemplateElement(id) : new Node(id));
     }
@@ -134,6 +134,7 @@ class Node extends EventTarget {
     get parentElement() { let p = this.parentNode; return p && p.nodeType === 1 ? p : null; }
     get ownerDocument() { return this.nodeType === 9 ? null : this.getRootNode() instanceof Document ? this.getRootNode() : document; }
     get isConnected() { for (let n = this; n; n = n.parentNode) if (n === document) return true; return false; }
+    get shadowRoot() { return null; }
     get childNodes() { return __list(__call("children", this.__id)); }
     get children() { return this.childNodes.filter(n => n.nodeType === 1); }
     get firstChild() { return this.childNodes[0] || null; }
@@ -340,6 +341,13 @@ class Node extends EventTarget {
     getElementsByTagName(s) { return this.querySelectorAll(s); }
     getElementsByClassName(s) { return this.querySelectorAll("." + s.trim().split(/\s+/).join(".")); }
     click() { this.dispatchEvent(new Event("click", {bubbles:true, cancelable:true})); }
+    attachShadow(init) {
+        if (this.nodeType !== 1) throw new DOMException("Shadow roots require an element host", "NotSupportedError");
+        if (this.__shadowAttached) throw new DOMException("Shadow root already attached", "NotSupportedError");
+        let mode = init && init.mode === "closed" ? "closed" : "open";
+        let root = __wrap(__call("shadowRoot", this.__id, "", mode));
+        this.__shadowAttached = root; return root;
+    }
 }
 class Document extends Node {
     get defaultView() { return this.__id === 0 ? window : null; }
@@ -492,6 +500,12 @@ class HTMLTemplateElement extends Node {
     }
 }
 class DocumentFragment extends Node {}
+class ShadowRoot extends DocumentFragment {
+    get host() { return __wrap(__call("shadowHost", this.__id)); }
+    get mode() { return __call("shadowMode", this.__id); }
+    get nodeName() { return "#document-fragment"; }
+}
+Object.defineProperty(Node.prototype, "shadowRoot", { get() { let root = this.__shadowAttached || (this.nodeType === 1 ? __wrap(__call("shadowRoot", this.__id)) : null); return root && root.mode === "open" ? root : null; } });
 window.CharacterData = CharacterData;
 Object.assign(window, {Comment, CDATASection, ProcessingInstruction, DocumentType, HTMLTemplateElement});
 window.SVGElement = SVGElement;

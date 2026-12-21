@@ -101,6 +101,7 @@ namespace NativeBrowser.Browsing
                     {
                         shadow = new DomElement("#shadow-root");
                         shadowRoots[el] = shadow;
+                        shadow.Parent = el;
                         if (b == "closed") closedShadowRoots.Add(el);
                     }
                     return Id(shadow).ToString();
@@ -146,7 +147,9 @@ namespace NativeBrowser.Browsing
                     if (a == "fillRect" || a == "strokeRect" || a == "clearRect" || a == "fillText") changed();
                     return result;
                 case "tag": return el == null ? "" : el.TagName.ToUpperInvariant();
-                case "parent": return Id(node?.Parent).ToString();
+                case "parent":
+                    if (el?.TagName == "#shadow-root") { foreach (var pair in shadowRoots) if (pair.Value == el) return Id(pair.Key).ToString(); }
+                    return Id(node?.Parent).ToString();
                 case "children": return el == null ? "" : Children(el);
                 case "byId":
                     return Id(doc.GetElementById(a)).ToString();

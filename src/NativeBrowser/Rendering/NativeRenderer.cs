@@ -563,7 +563,7 @@ namespace NativeBrowser.Rendering
                 return LayoutGrid(e, cont, left, top, width);
             int y = top, prevMB = 0;
             var run = new List<DomNode>();
-            foreach (DomNode node in e.Children)
+            foreach (DomNode node in ComposedChildren(e))
             {
                 var c = node as DomElement;
                 if (c != null)
@@ -587,6 +587,30 @@ namespace NativeBrowser.Rendering
             FlushRun(e, run, cont, left, width, ref y, ref prevMB);
             y += prevMB;
             return y - top;
+        }
+
+        static List<DomNode> ComposedChildren(DomElement host)
+        {
+            DomElement shadow = host.Children.OfType<DomElement>().FirstOrDefault(n => n.TagName == "#shadow-root");
+            if (shadow == null) return host.Children.ToList();
+            var light = host.Children.Where(n => !(n is DomElement e && e.TagName == "#shadow-root")).ToList();
+            var result = new List<DomNode>();
+            Action<DomElement> expand = null;
+            expand = node =>
+            {
+                if (node.TagName == "slot")
+                {
+                    string name = node.GetAttribute("name") ?? "";
+                    var assigned = light.Where(n => string.Equals((n as DomElement)?.GetAttribute("slot") ?? "", name, StringComparison.Ordinal)).ToList();
+                    if (assigned.Count > 0) result.AddRange(assigned);
+                    else result.AddRange(node.Children);
+                    return;
+                }
+                result.Add(node);
+            };
+            foreach (DomNode child in shadow.Children)
+                if (child is DomElement element) expand(element); else result.Add(child);
+            return result;
         }
 
         sealed class FlexItem
