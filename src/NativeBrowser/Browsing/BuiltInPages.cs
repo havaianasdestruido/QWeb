@@ -18,20 +18,24 @@ namespace NativeBrowser.Browsing
 
         public static string Error(Uri uri, string message)
         {
-            string u = WebUtility.HtmlEncode(uri.OriginalString);
-            return @"<html><head><title>Can't reach this page</title></head>
-<body style='font-family:Segoe UI,Arial;background:#fff;color:#222;margin:0'>
-<div style='margin:60px 80px'>
-<h1 style='font-size:26px;font-weight:normal;color:#1c5aa6'>This page can't be displayed</h1>
-<p style='color:#555'>" + WebUtility.HtmlEncode(message) + @"</p>
-<h3 style='font-size:15px;margin-top:28px'>What you can try:</h3>
-<ul>
-<li>Make sure the web address <b>" + u + @"</b> is correct.</li>
-<li>Look for the page with your search engine.</li>
-<li>Refresh the page in a few minutes.</li>
-</ul>
-<p><a href='about:home'>Go to the start page</a></p>
-</div></body></html>";
+            return Error(uri, "unknown", 0, "This page can’t be reached", message);
+        }
+
+        public static string Error(Uri uri, string category, int status, string heading, string detail)
+        {
+            string u = WebUtility.HtmlEncode(uri == null ? "(unknown address)" : uri.OriginalString);
+            string reason, advice;
+            switch (category)
+            {
+                case "user": reason = "The request was rejected. Check the address, sign in if required, or contact the site owner if you think you should have access."; advice = "Check the web address and your access to this page."; break;
+                case "server": reason = "The website’s server reported a problem. The issue is usually temporary and is outside this browser’s control."; advice = "Try again later, or contact the website owner."; break;
+                case "network": reason = "The browser could not get a response from the website. Check your internet connection and the address, then try again."; advice = "Check your connection and make sure the web address is correct."; break;
+                case "address": reason = "The web address is invalid or uses a protocol this browser cannot open."; advice = "Check the web address and try again."; break;
+                default: reason = "The browser could not determine why this page failed to load."; advice = "Check your connection and address, then try again."; break;
+            }
+            return @"<!doctype html><html><head><meta charset='utf-8'><title>" + WebUtility.HtmlEncode(heading) + @"</title>
+<style>body{margin:0;background:#fff;color:#202124;font:14px Arial,sans-serif}.wrap{width:600px;max-width:calc(100% - 48px);margin:150px auto 0}.icon{width:42px;height:52px;border:2px solid #9aa0a6;border-radius:3px;position:relative;margin-bottom:28px}.icon:after{content:' ';position:absolute;right:-2px;top:-2px;border-left:14px solid transparent;border-bottom:14px solid #9aa0a6}h1{font-size:24px;font-weight:500;margin:0 0 16px}p{line-height:1.55;color:#5f6368;margin:10px 0}.url{font-size:13px;overflow-wrap:anywhere;color:#3c4043;margin-top:18px}.code{font-size:12px;color:#80868b;margin-top:24px}.actions{margin-top:28px}button{border:0;border-radius:4px;background:#1a73e8;color:white;padding:10px 18px;font-size:14px;cursor:pointer}a{color:#1a73e8;text-decoration:none;margin-left:18px}</style></head>
+<body><main class='wrap'><div class='icon'></div><h1>" + WebUtility.HtmlEncode(heading) + @"</h1><p>" + WebUtility.HtmlEncode(reason) + @"</p><p>" + WebUtility.HtmlEncode(advice) + @"</p><div class='url'>" + u + @"</div>" + (status > 0 ? "<div class='code'>HTTP " + status.ToString() + ": " + WebUtility.HtmlEncode(detail) + "</div>" : "<div class='code'>" + WebUtility.HtmlEncode(detail) + "</div>") + @"<div class='actions'><button onclick='location.reload()'>Reload</button><a href='about:home'>Go to start page</a></div></main></body></html>";
         }
 
         const string Home = @"<html><head><title>Start page</title>

@@ -270,8 +270,9 @@ namespace NativeBrowser.Browsing
             catch (Exception ex)
             {
                 if (ct.IsCancellationRequested) return;
-                try { p = await BuildHtmlPage(BuiltInPages.Error(req.Uri, ex is WebException ? ex.Message : ex.GetType().Name + ": " + ex.Message), req.Uri, req, ct); }
-                catch (Exception) { if (cts == mine) SetLoading(false); return; }
+                string kindText = ex is WebException ? "network" : ex is UriFormatException || ex is ArgumentException ? "address" : "unknown";
+                string detail = ex is WebException web && web.Status == WebExceptionStatus.NameResolutionFailure ? "The server name could not be found." : ex.Message;
+                p = await BuildErrorPage(req, kindText, 0, "Connection failed", detail, ct);
             }
             if (ct.IsCancellationRequested || IsDisposed) return;
             if (p == null) { SetLoading(false); SetStatus("Done"); return; }
@@ -293,6 +294,13 @@ namespace NativeBrowser.Browsing
 
             FetchResult r = await Fetcher.FetchAsync(real, ct);
             ct.ThrowIfCancellationRequested();
+            if (r.Status >= 400)
+            {
+                string category = r.Status >= 500 ? "server" : r.Status >= 400 && r.Status < 500 ? "user" : "unknown";
+                string heading = HttpHeading(r.Status);
+                string detail = string.IsNullOrWhiteSpace(r.StatusText) ? heading : r.StatusText;
+                return await BuildErrorPage(req, category, r.Status, heading, detail, ct);
+            }
             string mt = r.MediaType ?? "";
             string html;
             Image preload = null;
@@ -321,6 +329,30 @@ namespace NativeBrowser.Browsing
             PageData p = await BuildHtmlPage(html, viewSource ? req.Uri : r.FinalUri, req, ct, r.FinalUri);
             if (preload != null) p.Preloaded[preKey] = preload;
             return p;
+        }
+
+        static string HttpHeading(int status)
+        {
+            switch (status)
+            {
+                case 400: return "Bad request";
+                case 401: return "Authentication required";
+                case 403: return "Access denied";
+                case 404: return "Page not found";
+                case 408: return "Request timed out";
+                case 429: return "Too many requests";
+                case 500: return "Internal server error";
+                case 502: return "Bad gateway";
+                case 503: return "Service unavailable";
+                case 504: return "Gateway timed out";
+                default: return "HTTP error";
+            }
+        }
+
+        async Task<PageData> BuildErrorPage(NavRequest req, string category, int status, string heading, string detail, CancellationToken ct)
+        {
+            string html = BuiltInPages.Error(req.Uri, category, status, heading, detail);
+            return await BuildHtmlPage(html, req.Uri, req, ct);
         }
 
         void OfferDownload(FetchResult r)
