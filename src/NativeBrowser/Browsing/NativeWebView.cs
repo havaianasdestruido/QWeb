@@ -338,6 +338,11 @@ namespace NativeBrowser.Browsing
                 ShowPdfActions(r);
                 return null;
             }
+            else if (mt.StartsWith("audio/") || mt.StartsWith("video/") || IsAudioVideoPath(r.FinalUri.AbsolutePath))
+            {
+                ShowMediaActions(r);
+                return null;
+            }
             else if (mt == "" || mt == "text/html" || mt == "application/xhtml+xml")
                 html = Fetcher.Decode(r.Data, r.Charset);
             else if (mt.StartsWith("text/") || mt.Contains("json") || mt.Contains("xml") || mt.Contains("javascript"))
@@ -444,6 +449,90 @@ namespace NativeBrowser.Browsing
                             "PDF document", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 }
+            }
+        }
+
+        static bool IsAudioVideoPath(string path)
+        {
+            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
+            return new[] { ".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv", ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac", ".wma", ".mid", ".midi" }.Contains(ext);
+        }
+
+        void ShowMediaActions(FetchResult r)
+        {
+            bool video = (r.MediaType ?? "").StartsWith("video/") || IsVideoPath(r.FinalUri.AbsolutePath);
+            string kind = video ? "video" : "audio";
+            string name = Path.GetFileName(r.FinalUri.LocalPath);
+            if (string.IsNullOrWhiteSpace(name)) name = video ? "video" : "audio";
+            if (string.IsNullOrEmpty(Path.GetExtension(name))) name += MediaExtension(r.MediaType);
+            using (var dialog = new Form
+            {
+                Text = video ? "Video" : "Audio",
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MinimizeBox = false,
+                MaximizeBox = false,
+                ShowInTaskbar = false,
+                ClientSize = new Size(370, 144),
+                Font = new Font("Segoe UI", 9f)
+            })
+            {
+                dialog.Controls.Add(new Label { Text = "Would you like to play or download this " + kind + "?", AutoSize = true, Location = new Point(18, 16) });
+                dialog.Controls.Add(new Label { Text = name, AutoEllipsis = true, Location = new Point(18, 43), Size = new Size(332, 20), ForeColor = Color.DimGray });
+                var play = new Button { Text = "Play", Location = new Point(18, 88), Size = new Size(92, 32), DialogResult = DialogResult.Yes };
+                var download = new Button { Text = "Download", Location = new Point(116, 88), Size = new Size(100, 32), DialogResult = DialogResult.No };
+                var cancel = new Button { Text = "Cancel", Location = new Point(274, 88), Size = new Size(76, 32), DialogResult = DialogResult.Cancel };
+                dialog.Controls.AddRange(new Control[] { play, download, cancel });
+                dialog.AcceptButton = play; dialog.CancelButton = cancel;
+                DialogResult action = dialog.ShowDialog(FindForm());
+                if (action == DialogResult.No)
+                {
+                    using (var saveDialog = new SaveFileDialog { FileName = name, Filter = "Media files (*.*)|*.*", DefaultExt = Path.GetExtension(name).TrimStart('.') })
+                        if (saveDialog.ShowDialog(FindForm()) == DialogResult.OK)
+                        {
+                            File.WriteAllBytes(saveDialog.FileName, r.Data);
+                            SetStatus("Media saved");
+                        }
+                }
+                else if (action == DialogResult.Yes)
+                {
+                    string path = Path.Combine(Path.GetTempPath(), "NativeBrowser-" + Guid.NewGuid().ToString("N") + "-" + name);
+                    File.WriteAllBytes(path, r.Data);
+                    try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" }); }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(FindForm(), "Windows could not play this " + kind + ". " + ex.Message,
+                            video ? "Video" : "Audio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+            }
+        }
+
+        static bool IsVideoPath(string path)
+        {
+            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
+            return new[] { ".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv" }.Contains(ext);
+        }
+
+        static string MediaExtension(string mediaType)
+        {
+            switch ((mediaType ?? "").ToLowerInvariant())
+            {
+                case "video/mp4": return ".mp4";
+                case "video/webm": return ".webm";
+                case "video/quicktime": return ".mov";
+                case "video/x-msvideo": return ".avi";
+                case "video/x-matroska": return ".mkv";
+                case "audio/mpeg": return ".mp3";
+                case "audio/mp4": return ".m4a";
+                case "audio/aac": return ".aac";
+                case "audio/wav": case "audio/x-wav": return ".wav";
+                case "audio/ogg": return ".ogg";
+                case "audio/opus": return ".opus";
+                case "audio/flac": return ".flac";
+                case "audio/x-ms-wma": return ".wma";
+                case "audio/midi": return ".mid";
+                default: return "";
             }
         }
 
