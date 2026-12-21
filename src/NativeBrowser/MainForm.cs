@@ -29,6 +29,9 @@ namespace NativeBrowser
         readonly ToolStrip ieToolbar = new ToolStrip { Dock = DockStyle.Top, Visible = false, GripStyle = ToolStripGripStyle.Hidden, Height = 38, Padding = new Padding(4, 3, 4, 3), BackColor = Color.FromArgb(245, 245, 245) };
         readonly ToolStripTextBox ieAddress = new ToolStripTextBox { AutoSize = false, Width = 380, ToolTipText = "Address" };
         readonly ToolStripTextBox ieSearch = new ToolStripTextBox { AutoSize = false, Width = 150, ToolTipText = "Search" };
+        readonly ToolStripDropDownButton iePage = new ToolStripDropDownButton("Page");
+        readonly ToolStripDropDownButton ieSafety = new ToolStripDropDownButton("Safety");
+        readonly ToolStripDropDownButton ieTools = new ToolStripDropDownButton("Tools");
         readonly Panel tabRow = new Panel { Height = 32, Dock = DockStyle.Top, BackColor = BrowserRibbon.Navy };
         readonly Button menuBtn = CaptionButton("NativeBrowser");
         readonly Button refreshBtn = CaptionButton("↻");
@@ -186,9 +189,9 @@ namespace NativeBrowser
         void LayoutIE()
         {
             int width = Math.Max(640, ClientSize.Width - 20);
-            int fieldsWidth = Math.Max(210, width - 410);
-            ieAddress.Width = Math.Min(480, Math.Max(120, fieldsWidth - 120));
-            ieSearch.Width = Math.Min(190, Math.Max(90, fieldsWidth - ieAddress.Width));
+            int fieldsWidth = Math.Max(210, width - 565);
+            ieAddress.Width = Math.Min(420, Math.Max(120, fieldsWidth - 125));
+            ieSearch.Width = Math.Min(165, Math.Max(90, fieldsWidth - ieAddress.Width));
         }
 
         void LoadUiStyle()
@@ -200,6 +203,9 @@ namespace NativeBrowser
         void SetUiStyle(bool useIE, bool save)
         {
             ieLike = useIE;
+            FormBorderStyle = useIE ? FormBorderStyle.Sizable : FormBorderStyle.None;
+            Padding = useIE || WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
+            top.Visible = !useIE;
             if (save)
             {
                 try { Directory.CreateDirectory(Path.GetDirectoryName(UiFile)); File.WriteAllText(UiFile, useIE ? "ie-like" : "current"); }
@@ -211,7 +217,8 @@ namespace NativeBrowser
             ieToolbar.Visible = useIE;
             favBar.Visible = useIE;
             if (useIE) ribbon.Visible = false;
-            tabRow.BackColor = useIE ? Color.FromArgb(207, 221, 239) : BrowserRibbon.Navy;
+            tabRow.BackColor = useIE ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
+            tabs.BackColor = useIE ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
             favBar.BackColor = useIE ? Color.FromArgb(239, 239, 239) : BrowserRibbon.Navy;
             foreach (Control c in favBar.Controls) if (c is Button b) b.ForeColor = useIE ? Color.FromArgb(40, 40, 40) : Color.White;
             foreach (Button b in new[] { minimizeBtn, maximizeBtn, closeBtn })
@@ -222,6 +229,7 @@ namespace NativeBrowser
             }
             top.Invalidate();
             LayoutTop(); LayoutIE();
+            Text = (Current == null || string.IsNullOrEmpty(Current.DocumentTitle) ? "Internet Explorer" : Current.DocumentTitle) + (useIE ? " - IE-like" : " - NativeBrowser");
         }
 
         void BuildIEToolbar()
@@ -235,8 +243,22 @@ namespace NativeBrowser
             var homeItem = new ToolStripButton("Home"); homeItem.Click += (s, e) => Open(Home);
             var go = new ToolStripButton("Go"); go.Click += (s, e) => Open(ieAddress.Text);
             var search = new ToolStripButton("Search"); search.Click += (s, e) => Open(ieSearch.Text);
+            iePage.DropDownItems.Clear();
+            iePage.DropDownItems.Add("View source", null, (s, e) => ViewSource());
+            var zoomMenu = new ToolStripMenuItem("Zoom");
+            foreach (int percent in new[] { 50, 75, 100, 125, 150, 200, 300 })
+                zoomMenu.DropDownItems.Add(percent + "%", null, (s, e) => { if (Current != null) Current.ZoomFactor = percent / 100f; });
+            iePage.DropDownItems.Add(zoomMenu);
+            ieSafety.DropDownItems.Clear();
+            ieSafety.DropDownItems.Add("Page address", null, (s, e) => MessageBox.Show(this, Current?.Url?.OriginalString ?? "No page is open.", "Page address"));
+            ieTools.DropDownItems.Clear();
+            var ieToggle = new ToolStripMenuItem("IE-like interface") { Checked = true, CheckOnClick = true };
+            ieToggle.Click += (s, e) => SetUiStyle(ieToggle.Checked, true);
+            ieTools.DropDownItems.Add(ieToggle);
+            ieTools.DropDownItems.Add("Favorites", null, (s, e) => ShowFavorites());
             ieToolbar.Items.AddRange(new ToolStripItem[] { backItem, forwardItem, refreshItem, homeItem,
-                new ToolStripLabel("Address"), ieAddress, go, new ToolStripSeparator(), ieSearch, search });
+                new ToolStripLabel("Address"), ieAddress, go, new ToolStripSeparator(), ieSearch, search,
+                new ToolStripSeparator(), iePage, ieSafety, ieTools });
         }
 
         void BuildIEMenu()
@@ -302,14 +324,14 @@ namespace NativeBrowser
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            Padding = WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
+            if (!ieLike) Padding = WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
             maximizeBtn.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
         }
 
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (m.Msg != 0x0084 || WindowState != FormWindowState.Normal || m.Result != IntPtr.Zero && m.Result.ToInt32() != 1) return;
+            if (ieLike || m.Msg != 0x0084 || WindowState != FormWindowState.Normal || m.Result != IntPtr.Zero && m.Result.ToInt32() != 1) return;
             Point p = PointToClient(Cursor.Position);
             bool left = p.X < 5, right = p.X >= ClientSize.Width - 5;
             bool up = p.Y < 5, down = p.Y >= ClientSize.Height - 5;
