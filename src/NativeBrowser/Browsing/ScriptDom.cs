@@ -21,6 +21,8 @@ namespace NativeBrowser.Browsing
         readonly Func<DomElement, Rectangle> geometry;
         readonly CanvasStore canvases = new CanvasStore();
         readonly Dictionary<DomElement, Uri> documentUrls = new Dictionary<DomElement, Uri>();
+        readonly Dictionary<DomElement, DomElement> shadowRoots = new Dictionary<DomElement, DomElement>();
+        readonly HashSet<DomElement> closedShadowRoots = new HashSet<DomElement>();
         public Image CanvasImage(DomElement element) => canvases.Image(element);
         public void Dispose() => canvases.Dispose();
 
@@ -93,6 +95,23 @@ namespace NativeBrowser.Browsing
                 case "body": return Id(doc.Body).ToString();
                 case "create": return Id(new DomElement(a)).ToString();
                 case "fragment": return Id(new DomElement("#document-fragment")).ToString();
+                case "shadowRoot":
+                    if (el == null) return "-1";
+                    if (!shadowRoots.TryGetValue(el, out DomElement shadow))
+                    {
+                        shadow = new DomElement("#shadow-root");
+                        shadowRoots[el] = shadow;
+                        if (b == "closed") closedShadowRoots.Add(el);
+                    }
+                    return Id(shadow).ToString();
+                case "shadowHost":
+                    foreach (var pair in shadowRoots)
+                        if (pair.Value == el) return Id(pair.Key).ToString();
+                    return "-1";
+                case "shadowMode":
+                    foreach (var pair in shadowRoots)
+                        if (pair.Value == el) return closedShadowRoots.Contains(pair.Key) ? "closed" : "open";
+                    return "open";
                 case "newDocument":
                     var newDoc = new DomElement("#document");
                     var html = new DomElement("html"); var head = new DomElement("head"); var body = new DomElement("body");
@@ -113,7 +132,7 @@ namespace NativeBrowser.Browsing
                 case "comment":
                     var comment = new DomElement("#comment"); comment.AppendChild(new DomText(a)); return Id(comment).ToString();
                 case "clone": return node == null ? "-1" : Id(Clone(node, a == "true")).ToString();
-                case "type": return node is DomText ? "3" : el?.TagName == "#comment" ? "8" : node == doc.Root || el?.TagName == "#document" ? "9" : el?.TagName == "#document-fragment" ? "11" : "1";
+                case "type": return node is DomText ? "3" : el?.TagName == "#comment" ? "8" : node == doc.Root || el?.TagName == "#document" ? "9" : el?.TagName == "#document-fragment" || el?.TagName == "#shadow-root" ? "11" : "1";
                 case "namespace":
                     for (DomElement p = el; p != null; p = p.Parent)
                         if (p.TagName == "svg") return "svg";
