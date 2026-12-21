@@ -65,6 +65,18 @@ class Program
         Check(NativeWebView.InsideNoScript(noScript.Root.FirstDescendant("meta")), "noscript refresh ignored");
         Check(HtmlParser.Parse("<p>&nbsp</p>").Body.TextContent() == "\u00a0", "semicolonless HTML entity");
         var gradientDoc = HtmlParser.Parse("<div id='gradient' style='width:100px;height:40px;background:linear-gradient(to right, red, lime 50%, blue)'></div>");
+        var svgDoc = HtmlParser.Parse("<svg id='icon' width='40' height='40' viewBox='0 0 20 20'><path fill='red' d='M0 0 H20 V20 H0 Z'/></svg>");
+        StyleEngine.Apply(svgDoc, new List<CssStylesheet>());
+        using (var root = new NativeRenderer(new RenderContext { Doc = svgDoc, Form = new FormState() }).Build(100, out int svgHeight))
+        {
+            Control icon = FindControl(root, svgDoc.GetElementById("icon"));
+            Check(icon != null, "SVG control");
+            using (var bitmap = new Bitmap(icon.Width, icon.Height))
+            {
+                icon.DrawToBitmap(bitmap, icon.ClientRectangle);
+                Check(bitmap.GetPixel(icon.Width / 2, icon.Height / 2).R > 200 && bitmap.GetPixel(icon.Width / 2, icon.Height / 2).G < 50, "native SVG path");
+            }
+        }
         StyleEngine.Apply(gradientDoc, new List<CssStylesheet>());
         using (var root = new NativeRenderer(new RenderContext { Doc = gradientDoc, Form = new FormState() }).Build(500, out int gradientHeight))
         {
@@ -87,6 +99,8 @@ class Program
             int x = 0, y = 0;
             for (Control c = child; c != parent && c != null; c = c.Parent) { x += c.Left; y += c.Top; }
             Check(x == 12 && y == 9, "absolute containing block");
+            Rectangle childBounds = layout.GetElementBounds(layoutDoc.GetElementById("child"));
+            Check(childBounds.Width == 30 && childBounds.Height == 20, "DOM block geometry");
         }
         var flexDoc = HtmlParser.Parse("<div style='display:flex;width:300px;gap:10px'><div id='a' style='position:relative;flex:1'></div><div id='b' style='position:relative;flex:2'></div></div>");
         StyleEngine.Apply(flexDoc, new List<CssStylesheet>());
@@ -122,6 +136,14 @@ class Program
             Check(doc.Body.FirstDescendant("i")?.HasClass("new") == true && doc.Body.FirstDescendant("b") != null, "fragment insertion and tokens");
             runtime.Execute("if (frag.childNodes.length !== 0) throw Error('fragment not drained'); two.replaceWith(document.createTextNode('replacement'));");
             Check(doc.Body.FirstDescendant("b") == null, "node replacement");
+            runtime.Execute("let lifecycle = []; class SampleElement extends HTMLElement { static get observedAttributes() { return ['value']; } constructor() { super(); lifecycle.push('construct'); } connectedCallback() { lifecycle.push('connect'); } disconnectedCallback() { lifecycle.push('disconnect'); } attributeChangedCallback() { lifecycle.push('attribute'); } } customElements.define('sample-element', SampleElement); let sample = document.createElement('sample-element'); sample.setAttribute('value', 'a'); document.body.appendChild(sample); sample.remove(); document.title = lifecycle.join(',');");
+            Check(doc.Title == "construct,attribute,connect,disconnect", "custom element lifecycle");
+            runtime.Execute("let seen = 0; let observer = new MutationObserver(records => { seen += records.length; document.title = String(seen); }); observer.observe(document.body, {attributes:true, subtree:true}); p.setAttribute('data-test', '1');");
+            var observerWait = Stopwatch.StartNew();
+            while (doc.Title != "1" && observerWait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(10); }
+            Check(doc.Title == "1", "mutation observer delivery");
+            runtime.Execute("observer.disconnect(); document.title = p.getBoundingClientRect().width + ':' + matchMedia('(min-width: 1px)').matches;");
+            Check(doc.Title.EndsWith(":true"), "DOM geometry and media query APIs");
             runtime.Execute("let next = one.nextSibling; document.body.insertBefore(one, one); if (one.nextSibling !== next) throw Error('self insertion moved node');");
             Check(changes > 0, "mutation notification");
             runtime.Execute("document.title = new URL('/path?q=test', 'https://example.com/').hostname + ':' + new URLSearchParams({q:'a b'}).toString();");
@@ -148,6 +170,15 @@ class Program
             fetchWait.Restart();
             while (doc.Title != "5:200" && fetchWait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(10); }
             Check(doc.Title == "5:200", "XHR binary response");
+            runtime.Execute("let canvas = document.createElement('canvas'); canvas.id = 'paint'; canvas.width = 20; canvas.height = 20; let ctx = canvas.getContext('2d'); ctx.fillStyle = 'red'; ctx.fillRect(0, 0, 20, 20); document.body.appendChild(canvas); document.title = String(ctx.measureText('hello').width);");
+            var canvasImage = (Bitmap)runtime.CanvasImage(doc.GetElementById("paint"));
+            Check(canvasImage.GetPixel(10, 10).R > 200 && double.Parse(doc.Title, System.Globalization.CultureInfo.InvariantCulture) > 0, "native canvas drawing and text metrics");
+            runtime.Execute("let dynamic = document.createElement('script'); dynamic.src = 'data:text/javascript,document.title%3D%22dynamic%20loaded%22'; document.head.appendChild(dynamic);");
+            fetchWait.Restart();
+            while (doc.Title != "dynamic loaded" && fetchWait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(10); }
+            Check(doc.Title == "dynamic loaded", "dynamic script loading");
+            runtime.Execute("document.title = [typeof Window, typeof DOMException, typeof NodeFilter, typeof document.implementation, document.defaultView === window].join(',');");
+            Check(doc.Title == "function,function,object,object,true", "browser document primitives");
             bool done = false;
             runtime.ExecuteModule("https://example.test/main.js",
                 "import {value} from 'data:text/javascript,export%20const%20value%20%3D%2042'; document.title = String(value);",
@@ -184,25 +215,29 @@ class Program
         using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
         using (var view = new NativeWebView { Dock = DockStyle.Fill })
         using (var timeout = new System.Windows.Forms.Timer { Interval = 60000 })
+        using (var settle = new System.Windows.Forms.Timer { Interval = delay })
         {
             Application.ThreadException += (s, e) => { Console.Error.WriteLine(e.Exception); Environment.ExitCode = 1; form.Close(); };
             form.Controls.Add(view);
             timeout.Tick += (s, e) => { Environment.ExitCode = 1; form.Close(); };
+            settle.Tick += (sender, args) =>
+            {
+                settle.Stop();
+                timeout.Stop();
+                if (view.ClientSize.Width > 0 && view.ClientSize.Height > 0)
+                {
+                    using (var bitmap = new Bitmap(view.ClientSize.Width, view.ClientSize.Height))
+                    {
+                        view.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+                        bitmap.Save("native-render.png");
+                    }
+                }
+                form.Close();
+            };
             view.Navigated += (s, e) =>
             {
                 Console.WriteLine("Navigated: " + view.Url + " | " + view.DocumentTitle);
-                var settle = new System.Windows.Forms.Timer { Interval = delay };
-                settle.Tick += (sender, args) =>
-                {
-                    settle.Dispose();
-                    using (var bitmap = new Bitmap(view.Width, view.Height))
-                    {
-                        using (Graphics graphics = Graphics.FromImage(bitmap))
-                            graphics.CopyFromScreen(view.PointToScreen(Point.Empty), Point.Empty, bitmap.Size);
-                        bitmap.Save("native-render.png");
-                    }
-                    form.Close();
-                };
+                settle.Stop();
                 settle.Start();
             };
             form.Shown += (s, e) => { timeout.Start(); view.Navigate(address); };

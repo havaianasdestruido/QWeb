@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -23,6 +24,7 @@ namespace NativeBrowser.Browsing
         readonly Timer pump = new Timer { Interval = 30 };
         Action pollModule;
         readonly Dictionary<int, Task<FetchResult>> requests = new Dictionary<int, Task<FetchResult>>();
+        readonly Dictionary<int, Tuple<Task<FetchResult>, bool>> dynamicScripts = new Dictionary<int, Tuple<Task<FetchResult>, bool>>();
         readonly Dictionary<int, CancellationTokenSource> requestTokens = new Dictionary<int, CancellationTokenSource>();
         readonly HashSet<int> binaryRequests = new HashSet<int>();
         readonly ConcurrentQueue<Tuple<int, long, long, int>> progress = new ConcurrentQueue<Tuple<int, long, long, int>>();
@@ -35,10 +37,11 @@ namespace NativeBrowser.Browsing
         bool disposed;
 
         public ScriptRuntime(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null,
-            Action titleChanged = null, Action<Uri> navigate = null)
+            Action titleChanged = null, Action<Uri> navigate = null, Func<DomElement, Rectangle> geometry = null,
+            Func<Size> viewport = null)
         {
             this.navigate = navigate;
-            dom = new ScriptDom(document, form, changed, focus, titleChanged);
+            dom = new ScriptDom(document, form, changed, focus, titleChanged, geometry);
             baseUri = document.BaseUri ?? new Uri("about:blank");
             modules = new ScriptModules(baseUri);
             engine = new Engine(options =>
@@ -48,7 +51,7 @@ namespace NativeBrowser.Browsing
             });
             pump.Tick += (s, e) =>
             {
-                try { engine.Advanced.ProcessTasks(); pollModule?.Invoke(); CompleteProgress(); CompleteRequests(); }
+                try { engine.Advanced.ProcessTasks(); pollModule?.Invoke(); CompleteProgress(); CompleteRequests(); CompleteScripts(); }
                 catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
             };
             engine.SetValue("__dom", new Func<string, int, string, string, string>(dom.Call));
@@ -58,9 +61,16 @@ namespace NativeBrowser.Browsing
             engine.SetValue("__resolve", new Func<string, string>(Resolve));
             engine.SetValue("__url", new Func<string, string, string>(ResolveUrl));
             engine.SetValue("__location", baseUri.AbsoluteUri);
+            engine.SetValue("__userAgent", Fetcher.UserAgent);
+            engine.SetValue("__viewport", new Func<string, int>(axis =>
+            {
+                Size size = viewport != null ? viewport() : new Size(CssValues.ViewportWidth, CssValues.ViewportHeight);
+                return axis == "width" ? size.Width : size.Height;
+            }));
             engine.SetValue("__navigate", new Action<string>(Navigate));
             engine.SetValue("__storage", new Func<string, string, string, string>(Storage));
             engine.SetValue("__fetch", new Action<int, string, string, string>(Fetch));
+            engine.SetValue("__loadScript", new Action<int, string, string, bool>(LoadScript));
             engine.SetValue("__abortFetch", new Action<int>(id =>
             {
                 if (requestTokens.TryGetValue(id, out var token)) token.Cancel();
@@ -92,7 +102,21 @@ namespace NativeBrowser.Browsing
         public void Execute(string source)
         {
             try { engine.Execute(source); }
-            catch (Jint.Runtime.JavaScriptException ex) { Trace.WriteLine("[JavaScript] " + ex.GetJavaScriptErrorString()); }
+            catch (Jint.Runtime.JavaScriptException ex)
+            {
+                string error = ex.GetJavaScriptErrorString();
+                Trace.WriteLine("[JavaScript] " + error);
+                var loc = System.Text.RegularExpressions.Regex.Match(error, @"<anonymous>:(\d+):(\d+)");
+                if (loc.Success && int.TryParse(loc.Groups[1].Value, out int line) && int.TryParse(loc.Groups[2].Value, out int column))
+                {
+                    string[] lines = source.Split('\n');
+                    if (line > 0 && line <= lines.Length)
+                    {
+                        string text = lines[line - 1]; int start = Math.Max(0, column - 100);
+                        if (start < text.Length) Trace.WriteLine("[Script context] " + text.Substring(start, Math.Min(180, text.Length - start)));
+                    }
+                }
+            }
             catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
         }
 
@@ -109,6 +133,13 @@ namespace NativeBrowser.Browsing
         {
             Execute("__readyState = 'interactive'; document.dispatchEvent(new Event('DOMContentLoaded', {bubbles:true})); __readyState = 'complete'; window.dispatchEvent(new Event('load'));");
         }
+
+        public void Resize()
+        {
+            if (active) Execute("__resize()");
+        }
+
+        public Image CanvasImage(DomElement element) => dom.CanvasImage(element);
 
         public void ExecuteModule(string url, string source, Action completed)
         {
@@ -219,6 +250,41 @@ namespace NativeBrowser.Browsing
                 engine.Invoke("__xhrProgress", item.Item1, item.Item2, item.Item3, item.Item4);
         }
 
+        void LoadScript(int id, string url, string source, bool module)
+        {
+            if (dynamicScripts.ContainsKey(id)) return;
+            if (string.IsNullOrEmpty(url))
+            {
+                dynamicScripts[id] = Tuple.Create(Task.FromResult(new FetchResult
+                { Data = Encoding.UTF8.GetBytes(source ?? ""), Charset = "utf-8", FinalUri = baseUri }), module);
+                return;
+            }
+            if (!Uri.TryCreate(Resolve(url), UriKind.Absolute, out var uri) || (uri.Scheme != "https" && uri.Scheme != "http" && uri.Scheme != "data" && uri.Scheme != "file")) return;
+            dynamicScripts[id] = Tuple.Create(Fetcher.FetchAsync(new NavRequest { Uri = uri, Referrer = baseUri }, lifetime.Token), module);
+        }
+
+        void CompleteScripts()
+        {
+            foreach (int id in dynamicScripts.Where(p => p.Value.Item1.IsCompleted).Select(p => p.Key).ToList())
+            {
+                var entry = dynamicScripts[id]; dynamicScripts.Remove(id);
+                try
+                {
+                    FetchResult result = entry.Item1.GetAwaiter().GetResult();
+                    if (result.Status >= 400) { engine.Invoke("__scriptDone", id, false); continue; }
+                    string source = Fetcher.Decode(result.Data, result.Charset);
+                    if (entry.Item2) ExecuteModule(result.FinalUri.AbsoluteUri, source, () => engine.Invoke("__scriptDone", id, true));
+                    else
+                    {
+                        engine.Invoke("__scriptStart", id);
+                        try { Execute(source); } finally { engine.Invoke("__scriptEnd"); }
+                        engine.Invoke("__scriptDone", id, true);
+                    }
+                }
+                catch (Exception ex) { Trace.WriteLine("[Script] " + ex.Message); engine.Invoke("__scriptDone", id, false); }
+            }
+        }
+
         void CompleteRequests()
         {
             foreach (int id in requests.Where(r => r.Value.IsCompleted).Select(r => r.Key).ToList())
@@ -253,6 +319,7 @@ namespace NativeBrowser.Browsing
             pump.Dispose();
             foreach (Timer timer in timers.Values) timer.Dispose();
             timers.Clear();
+            dom.Dispose();
             engine.Dispose();
         }
     }

@@ -33,7 +33,7 @@ namespace NativeBrowser.Rendering
             public Color Color;
             public Color? Bg;
             public bool Under, Strike, SpaceBefore, NoBreakBefore, Soft, CenterLine;
-            public DomElement Link, LabelEl;
+            public DomElement Link, LabelEl, Element;
             public Uri LinkUri;
             public string Title;
             public Control Ctl;
@@ -44,7 +44,7 @@ namespace NativeBrowser.Rendering
         sealed class TextStyle
         {
             public Font Font; public Color Color; public Color? Bg; public bool Under, Strike;
-            public DomElement Link, LabelEl; public Uri LinkUri; public string Title; public int LH;
+            public DomElement Link, LabelEl, Element; public Uri LinkUri; public string Title; public int LH;
         }
 
         sealed class InlineState { public bool PendingSpace; public List<string> PendingAnchors; }
@@ -65,6 +65,35 @@ namespace NativeBrowser.Rendering
         readonly Dictionary<DomElement, Control> controlsByElement = new Dictionary<DomElement, Control>();
         readonly List<KeyValuePair<Control, int>> fixedBoxes = new List<KeyValuePair<Control, int>>();
         readonly Dictionary<DomElement, Control> positioned = new Dictionary<DomElement, Control>();
+        sealed class LayoutBounds { public Control Host; public Rectangle Rect; }
+        readonly Dictionary<DomElement, List<LayoutBounds>> bounds = new Dictionary<DomElement, List<LayoutBounds>>();
+
+        void RememberBounds(DomElement element, Control host, Rectangle rect)
+        {
+            if (element == null) return;
+            if (!bounds.TryGetValue(element, out var list)) bounds[element] = list = new List<LayoutBounds>();
+            list.Add(new LayoutBounds { Host = host, Rect = rect });
+        }
+
+        public Rectangle GetElementBounds(DomElement element)
+        {
+            if (element == null) return Rectangle.Empty;
+            if (!bounds.TryGetValue(element, out var list))
+            {
+                if (!controlsByElement.TryGetValue(element, out var control)) return Rectangle.Empty;
+                list = new List<LayoutBounds> { new LayoutBounds { Host = control, Rect = control.ClientRectangle } };
+            }
+            Rectangle result = Rectangle.Empty;
+            bool first = true;
+            foreach (var entry in list)
+            {
+                Rectangle rect = entry.Rect;
+                for (Control c = entry.Host; c != null && c != root; c = c.Parent) rect.Offset(c.Left, c.Top);
+                result = first ? rect : Rectangle.Union(result, rect);
+                first = false;
+            }
+            return result;
+        }
 
         void RememberPosition(DomElement element, Control box)
         {
@@ -929,6 +958,15 @@ namespace NativeBrowser.Rendering
         /// <summary>Lays out one block-level element; returns its border-box height.</summary>
         int LayoutBlockBox(DomElement e, Control cont, int left, int top, int availW, Box b)
         {
+            int height = LayoutBlockBoxCore(e, cont, left, top, availW, b);
+            Point offset = RelativeOffset(e, availW, height);
+            RememberBounds(e, cont, new Rectangle(left + b.ML + offset.X, top + offset.Y,
+                b.ContentW + b.PL + b.PR + b.BL + b.BR, height));
+            return height;
+        }
+
+        int LayoutBlockBoxCore(DomElement e, Control cont, int left, int top, int availW, Box b)
+        {
             RecordAnchor(e, cont, top);
             switch (e.TagName)
             {
@@ -1129,6 +1167,7 @@ namespace NativeBrowser.Rendering
             TextStyle ts;
             if (textStyles.TryGetValue(p, out ts)) return ts;
             ts = new TextStyle();
+            ts.Element = p;
             ts.Font = GetFont(p);
             ts.Color = ColorOf(p);
             string deco = S(p, "text-decoration") ?? "none";
@@ -1153,7 +1192,7 @@ namespace NativeBrowser.Rendering
             return new Item
             {
                 Kind = 0, Text = text, Font = ts.Font, Color = ts.Color, Bg = ts.Bg, Under = ts.Under, Strike = ts.Strike,
-                Link = ts.Link, LinkUri = ts.LinkUri, LabelEl = ts.LabelEl, Title = ts.Title,
+                Link = ts.Link, LinkUri = ts.LinkUri, LabelEl = ts.LabelEl, Title = ts.Title, Element = ts.Element,
                 W = Measure(text, ts.Font), H = Math.Max(ts.Font.Height, ts.LH)
             };
         }
@@ -1194,7 +1233,7 @@ namespace NativeBrowser.Rendering
                 Item part = first ? it : new Item
                 {
                     Kind = 0, Font = it.Font, Color = it.Color, Bg = it.Bg, Under = it.Under, Strike = it.Strike,
-                    Link = it.Link, LinkUri = it.LinkUri, LabelEl = it.LabelEl, Title = it.Title, H = it.H
+                    Link = it.Link, LinkUri = it.LinkUri, LabelEl = it.LabelEl, Title = it.Title, Element = it.Element, H = it.H
                 };
                 part.Text = rest.Substring(0, lo);
                 part.W = Measure(part.Text, part.Font);
@@ -1383,7 +1422,7 @@ namespace NativeBrowser.Rendering
         static bool SameRun(Item a, Item b)
         {
             return b.Kind == 0 && a.Font == b.Font && a.Color == b.Color && a.Under == b.Under && a.Strike == b.Strike &&
-                   a.Link == b.Link && a.LabelEl == b.LabelEl && a.Bg.Equals(b.Bg) && a.Title == b.Title;
+                   a.Link == b.Link && a.LabelEl == b.LabelEl && a.Element == b.Element && a.Bg.Equals(b.Bg) && a.Title == b.Title;
         }
 
         int PlaceLine(List<Item> line, int lineW, int forcedH, Control cont, int left, int y, int width, string align, bool wrapped = false)
@@ -1446,6 +1485,11 @@ namespace NativeBrowser.Rendering
                 HtmlLabel lbl = MakeLabel(it, txt);
                 lbl.SetBounds(left + offset + it.X, baselineY - TextBaseline(it.Font), gw, it.Font.Height);
                 cont.Controls.Add(lbl);
+                for (DomElement el = it.Element; el != null; el = el.Parent)
+                {
+                    if (IsBlock(Display(el))) break;
+                    RememberBounds(el, cont, lbl.Bounds);
+                }
                 controlCount++;
                 i = j + 1;
             }

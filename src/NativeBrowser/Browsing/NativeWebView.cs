@@ -489,7 +489,7 @@ namespace NativeBrowser.Browsing
             {
                 p.Runtime = new ScriptRuntime(p.Doc, p.Form, () =>
                 {
-                    if (page == p && !IsDisposed) { scriptTimer.Stop(); scriptTimer.Start(); }
+                    if (page == p && !IsDisposed && !scriptTimer.Enabled) scriptTimer.Start();
                 }, el =>
                 {
                     if (page == p) renderer?.FocusElement(el);
@@ -503,7 +503,12 @@ namespace NativeBrowser.Browsing
                 {
                     if (page == p && !IsDisposed && IsHandleCreated)
                         BeginInvoke(new Action(() => { if (page == p) Navigate(new NavRequest { Uri = uri, Referrer = p.FinalUri }); }));
-                });
+                }, el =>
+                {
+                    Rectangle rect = renderer == null || page != p ? Rectangle.Empty : renderer.GetElementBounds(el);
+                    if (!rect.IsEmpty) rect.Offset(AutoScrollPosition.X, AutoScrollPosition.Y);
+                    return Rectangle.Round(new RectangleF(rect.X / zoom, rect.Y / zoom, rect.Width / zoom, rect.Height / zoom));
+                }, () => new Size(Math.Max(1, (int)(ClientSize.Width / zoom)), Math.Max(1, (int)(ClientSize.Height / zoom))));
                 scriptPages.Add(p);
                 p.Runtime.Activate();
                 RunScripts(p);
@@ -685,6 +690,7 @@ namespace NativeBrowser.Browsing
             base.OnResize(eventargs);
             if (page != null && IsHandleCreated)
             {
+                page.Runtime?.Resize();
                 relayoutTimer.Stop();
                 relayoutTimer.Start();
             }
@@ -700,6 +706,7 @@ namespace NativeBrowser.Browsing
                 Dispatch = (el, type) => page?.Runtime?.Dispatch(el, type) ?? true,
                 Zoom = zoom,
                 GetImage = GetImage,
+                GetCanvas = el => page?.Runtime?.CanvasImage(el),
                 ImageFailed = u => failed.Contains(ImageKey(u)),
                 LinkClicked = OnLinkClicked,
                 FormSubmitted = SubmitForm,

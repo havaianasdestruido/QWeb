@@ -32,7 +32,12 @@ namespace NativeBrowser.Rendering
                 case "select": c = CreateSelect(e, availW); break;
                 case "textarea": c = CreateTextArea(e, availW); break;
                 case "progress": case "meter": c = CreateProgress(e, availW); break;
-                case "iframe": case "object": case "embed": case "video": case "audio": case "canvas": c = CreatePlaceholder(e, availW); break;
+                case "iframe": case "object": case "embed": case "video": case "audio": c = CreatePlaceholder(e, availW); break;
+                case "canvas":
+                    int canvasW = Math.Max(1, AttrInt(e, "width", 300)), canvasH = Math.Max(1, AttrInt(e, "height", 150));
+                    c = new PictureBox { SizeMode = PictureBoxSizeMode.StretchImage, Image = ctx.GetCanvas?.Invoke(e),
+                        BackColor = Color.Transparent, Size = Fit(e, Z(canvasW), Z(canvasH), availW) };
+                    break;
                 case "svg": c = CreateSvgSpace(e, availW); break;
             }
             if (c != null) Register(e, c);
@@ -458,10 +463,7 @@ namespace NativeBrowser.Rendering
 
         Control CreateSvgSpace(DomElement e, int availW)
         {
-            float w, h;
-            bool hw = TryLen(S(e, "width"), e, availW, out w), hh = TryLen(S(e, "height"), e, -1, out h);
-            if (!hw && !hh) return null;
-            return new BoxPanel { Size = Fit(e, Z(24), Z(24), availW) };
+            return new SvgPanel(e) { Size = Fit(e, Z(24), Z(24), availW) };
         }
     }
 }

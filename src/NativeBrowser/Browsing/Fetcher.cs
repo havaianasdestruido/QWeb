@@ -34,7 +34,7 @@ namespace NativeBrowser.Browsing
     /// <summary>Loads http(s), file, data and about: resources.</summary>
     public static class Fetcher
     {
-        public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko";
+        public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) NativeBrowser/1.0";
         static readonly CookieContainer Cookies = new CookieContainer();
         const int MaxBytes = 40 * 1024 * 1024;
 

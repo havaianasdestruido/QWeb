@@ -14,6 +14,7 @@ namespace NativeBrowser.Rendering
         public FormState Form;
         public float Zoom = 1f;
         public Func<Uri, Image> GetImage;
+        public Func<DomElement, Image> GetCanvas;
         public Func<Uri, bool> ImageFailed;
         public Action<DomElement, Uri, Keys> LinkClicked;
         public Action<DomElement, DomElement> FormSubmitted;

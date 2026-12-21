@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Drawing;
+using System.Globalization;
 using NativeBrowser.Core;
 
 namespace NativeBrowser.Browsing
@@ -16,14 +18,21 @@ namespace NativeBrowser.Browsing
         readonly Action changed;
         readonly Action<DomElement> focus;
         readonly Action titleChanged;
+        readonly Func<DomElement, Rectangle> geometry;
+        readonly CanvasStore canvases = new CanvasStore();
+        readonly Dictionary<DomElement, Uri> documentUrls = new Dictionary<DomElement, Uri>();
+        public Image CanvasImage(DomElement element) => canvases.Image(element);
+        public void Dispose() => canvases.Dispose();
 
-        public ScriptDom(DomDocument doc, FormState form, Action changed, Action<DomElement> focus, Action titleChanged)
+        public ScriptDom(DomDocument doc, FormState form, Action changed, Action<DomElement> focus, Action titleChanged,
+            Func<DomElement, Rectangle> geometry)
         {
             this.doc = doc;
             this.form = form;
             this.changed = changed;
             this.focus = focus;
             this.titleChanged = titleChanged;
+            this.geometry = geometry;
             Id(doc.Root);
         }
 
@@ -84,9 +93,39 @@ namespace NativeBrowser.Browsing
                 case "body": return Id(doc.Body).ToString();
                 case "create": return Id(new DomElement(a)).ToString();
                 case "fragment": return Id(new DomElement("#document-fragment")).ToString();
+                case "newDocument":
+                    var newDoc = new DomElement("#document");
+                    var html = new DomElement("html"); var head = new DomElement("head"); var body = new DomElement("body");
+                    newDoc.AppendChild(html); html.AppendChild(head); html.AppendChild(body);
+                    if (!string.IsNullOrEmpty(a)) { var titleEl = new DomElement("title"); titleEl.AppendChild(new DomText(a)); head.AppendChild(titleEl); }
+                    documentUrls[newDoc] = doc.BaseUri;
+                    return Id(newDoc).ToString();
+                case "documentUrl": return el != null && documentUrls.TryGetValue(el, out Uri documentUrl) ? documentUrl.AbsoluteUri : doc.BaseUri?.AbsoluteUri ?? "about:blank";
+                case "newElementNs":
+                    var qualified = a.Split(':');
+                    var made = new DomElement(qualified[qualified.Length - 1]);
+                    if (el != null && a.StartsWith("svg:", StringComparison.OrdinalIgnoreCase)) made.Style["svg-namespace"] = "true";
+                    return Id(made).ToString();
+                case "docHtml": return Id(el?.FirstDescendant("html")).ToString();
+                case "docHead": return Id(el?.FirstDescendant("head")).ToString();
+                case "docBody": return Id(el?.FirstDescendant("body")).ToString();
                 case "text": return Id(new DomText(a)).ToString();
+                case "comment":
+                    var comment = new DomElement("#comment"); comment.AppendChild(new DomText(a)); return Id(comment).ToString();
                 case "clone": return node == null ? "-1" : Id(Clone(node, a == "true")).ToString();
-                case "type": return node is DomText ? "3" : node == doc.Root ? "9" : el?.TagName == "#document-fragment" ? "11" : "1";
+                case "type": return node is DomText ? "3" : el?.TagName == "#comment" ? "8" : node == doc.Root || el?.TagName == "#document" ? "9" : el?.TagName == "#document-fragment" ? "11" : "1";
+                case "namespace":
+                    for (DomElement p = el; p != null; p = p.Parent)
+                        if (p.TagName == "svg") return "svg";
+                    return "html";
+                case "rect":
+                    Rectangle rect = el == null || geometry == null ? Rectangle.Empty : geometry(el);
+                    return string.Join(",", new[] { rect.X, rect.Y, rect.Width, rect.Height }.Select(n => n.ToString(CultureInfo.InvariantCulture)));
+                case "canvas":
+                    if (el == null) return "";
+                    string result = canvases.Call(el, a, b);
+                    if (a == "fillRect" || a == "strokeRect" || a == "clearRect" || a == "fillText") changed();
+                    return result;
                 case "tag": return el == null ? "" : el.TagName.ToUpperInvariant();
                 case "parent": return Id(node?.Parent).ToString();
                 case "children": return el == null ? "" : Children(el);
