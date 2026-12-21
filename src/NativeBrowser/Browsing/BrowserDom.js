@@ -563,7 +563,11 @@ window.NodeFilter = {FILTER_ACCEPT:1, FILTER_REJECT:2, FILTER_SKIP:3, SHOW_ALL:0
 var document = __wrap(0);
 var __active = null;
 var __readyState = "loading";
+// These global event-handler names are exposed as bindings by browsers as well as window properties.
+var onload = null, onerror = null, onresize = null, onscroll = null, onunload = null, onbeforeunload = null;
 window.document = document;
+window.onload = onload; window.onerror = onerror; window.onresize = onresize;
+window.onscroll = onscroll; window.onunload = onunload; window.onbeforeunload = onbeforeunload;
 window.Event = Event;
 class Window {}
 Object.setPrototypeOf(Window.prototype, Object.getPrototypeOf(window));

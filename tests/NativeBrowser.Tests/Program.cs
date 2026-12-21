@@ -209,6 +209,15 @@ class Program
 
     static void RenderSite(string address, int delay = 1500)
     {
+        using (var watchdog = new System.Threading.CancellationTokenSource())
+        {
+        System.Threading.Tasks.Task.Run(async () =>
+        {
+            try { await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(65), watchdog.Token); }
+            catch (OperationCanceledException) { return; }
+            Console.Error.WriteLine("Site smoke test timed out while the UI thread was blocked: " + address);
+            Environment.Exit(2);
+        });
         Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
         Trace.AutoFlush = true;
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -240,8 +249,10 @@ class Program
                 settle.Stop();
                 settle.Start();
             };
-            form.Shown += (s, e) => { timeout.Start(); view.Navigate(address); };
-            Application.Run(form);
+            form.Shown += (s, e) => { timeout.Start(); Console.WriteLine("Navigating: " + address); view.Navigate(address); };
+            try { Application.Run(form); }
+            finally { watchdog.Cancel(); }
+        }
         }
     }
 }
