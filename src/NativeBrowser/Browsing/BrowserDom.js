@@ -17,11 +17,13 @@ function __wrap(id) {
 class Event {
     constructor(type, options) {
         this.type = String(type); this.bubbles = !!(options && options.bubbles);
-        this.cancelable = !!(options && options.cancelable); this.defaultPrevented = false;
+        this.cancelable = !!(options && options.cancelable); this.composed = !!(options && options.composed);
+        this.defaultPrevented = false; this.isTrusted = false; this.timeStamp = performance.now();
     }
-    preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
+    preventDefault() { if (this.cancelable && !this.__passive) this.defaultPrevented = true; }
     stopPropagation() { this.__stop = true; }
     stopImmediatePropagation() { this.__stop = this.__immediate = true; }
+    composedPath() { return (this.__path || []).slice(); }
     initEvent(type, bubbles = false, cancelable = false) { this.type = String(type); this.bubbles = !!bubbles; this.cancelable = !!cancelable; this.defaultPrevented = false; }
 }
 class EventTarget {
@@ -31,20 +33,29 @@ class EventTarget {
         if (!map) __listeners.set(this, map = new Map());
         let list = map.get(type) || [];
         let capture = typeof options === "boolean" ? options : !!(options && options.capture);
-        if (!list.some(x => x.fn === fn && x.capture === capture))
-            list.push({fn, capture, once: !!(options && options.once)});
+        if (!list.some(x => x.fn === fn && x.capture === capture)) {
+            let item = {fn, capture, once: !!(options && options.once), passive: !!(options && options.passive), signal: options && options.signal};
+            if (item.signal && item.signal.aborted) return;
+            list.push(item);
+            if (item.signal) item.abort = () => this.removeEventListener(type, fn, capture);
+            if (item.signal) item.signal.addEventListener("abort", item.abort, {once:true});
+        }
         map.set(type, list);
     }
     removeEventListener(type, fn, options) {
         let map = __listeners.get(this), list = map && map.get(type);
         let capture = typeof options === "boolean" ? options : !!(options && options.capture);
-        if (list) map.set(type, list.filter(x => x.fn !== fn || x.capture !== capture));
+        if (list) {
+            for (let item of list) if (item.fn === fn && item.capture === capture && item.abort) item.signal.removeEventListener("abort", item.abort);
+            map.set(type, list.filter(x => x.fn !== fn || x.capture !== capture));
+        }
     }
     dispatchEvent(event) {
         event.target = this;
         let path = [this], current = this;
         while (current instanceof Node && current.parentNode) { current = current.parentNode; path.push(current); }
         if (current instanceof Document) path.push(window);
+        event.__path = path.slice();
         function invoke(current, capture, phase) {
             event.currentTarget = current;
             event.eventPhase = phase;
@@ -52,8 +63,10 @@ class EventTarget {
             if (list) for (let item of list.slice()) {
                 if (item.capture !== capture) continue;
                 if (item.once) current.removeEventListener(event.type, item.fn, capture);
+                event.__passive = item.passive;
                 try { if (typeof item.fn === "function") item.fn.call(current, event); else item.fn.handleEvent(event); }
                 catch (e) { console.error(String(e)); }
+                event.__passive = false;
                 if (event.__immediate) return;
             }
             if (capture) return;
@@ -79,6 +92,7 @@ class EventTarget {
             for (let i = 1; i < path.length && !event.__stop; i++) invoke(path[i], false, 3);
         event.currentTarget = null;
         event.eventPhase = 0;
+        event.__path = null;
         return !event.defaultPrevented;
     }
 }
