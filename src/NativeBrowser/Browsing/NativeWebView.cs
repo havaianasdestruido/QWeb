@@ -98,18 +98,13 @@ namespace NativeBrowser.Browsing
             SetStyle(ControlStyles.Selectable, true);
             DragEnter += (s, e) =>
             {
-                if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Text) || e.Data.GetDataPresent("UniformResourceLocatorW"))
-                    e.Effect = DragDropEffects.Copy;
+                string input;
+                e.Effect = DropInput.TryGet(e.Data, out input) ? DragDropEffects.Copy : DragDropEffects.None;
             };
             DragDrop += (s, e) =>
             {
-                string input = null;
-                if (e.Data.GetDataPresent(DataFormats.FileDrop))
-                    input = (e.Data.GetData(DataFormats.FileDrop) as string[])?.FirstOrDefault();
-                if (string.IsNullOrWhiteSpace(input) && e.Data.GetDataPresent("UniformResourceLocatorW"))
-                    input = e.Data.GetData("UniformResourceLocatorW") as string;
-                if (string.IsNullOrWhiteSpace(input) && e.Data.GetDataPresent(DataFormats.Text))
-                    input = e.Data.GetData(DataFormats.Text) as string;
+                string input;
+                DropInput.TryGet(e.Data, out input);
                 if (!string.IsNullOrWhiteSpace(input)) Navigate(input.Trim());
             };
             relayoutTimer.Tick += (s, e) => { relayoutTimer.Stop(); Render(ScrollY); };
@@ -326,9 +321,17 @@ namespace NativeBrowser.Browsing
             if (viewSource)
                 html = "<html><head><title>view-source:" + WebUtility.HtmlEncode(r.FinalUri.AbsoluteUri) + "</title></head><body style='margin:6px;background:#fff'><pre>" +
                        WebUtility.HtmlEncode(Fetcher.Decode(r.Data, r.Charset)) + "</pre></body></html>";
+            else if (mt == "image/svg+xml" || r.FinalUri.AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+                html = "<html><head><title>" + WebUtility.HtmlEncode(Path.GetFileName(r.FinalUri.LocalPath)) + "</title></head><body style='margin:0'>" + Fetcher.Decode(r.Data, r.Charset) + "</body></html>";
             else if (mt.StartsWith("image/"))
             {
                 preload = DecodeImage(r.Data);
+                if (preload == null)
+                {
+                    if (OpenImageWithWindows(r)) return null;
+                    OfferDownload(r);
+                    return null;
+                }
                 preKey = r.FinalUri.AbsoluteUri;
                 html = "<html><head><title>" + WebUtility.HtmlEncode(Path.GetFileName(r.FinalUri.LocalPath)) + "</title></head><body style='margin:0;background:#222'><center><img src='" +
                        WebUtility.HtmlEncode(r.FinalUri.AbsoluteUri) + "'></center></body></html>";
@@ -455,7 +458,7 @@ namespace NativeBrowser.Browsing
         static bool IsAudioVideoPath(string path)
         {
             string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
-            return new[] { ".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv", ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac", ".wma", ".mid", ".midi" }.Contains(ext);
+            return new[] { ".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv", ".mpg", ".mpeg", ".m2v", ".wmv", ".asf", ".3gp", ".3gpp", ".3g2", ".ts", ".m2ts", ".ogv", ".flv", ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac", ".wma", ".mid", ".midi", ".aif", ".aiff", ".amr", ".ape", ".ac3", ".dts", ".ra", ".ram", ".mka", ".m3u", ".m3u8", ".pls" }.Contains(ext);
         }
 
         void ShowMediaActions(FetchResult r)
@@ -828,6 +831,37 @@ namespace NativeBrowser.Browsing
             {
                 try { return new Icon(new MemoryStream(data)).ToBitmap(); }
                 catch (Exception) { return null; }
+            }
+        }
+
+        bool OpenImageWithWindows(FetchResult result)
+        {
+            string name = Path.GetFileName(result.FinalUri.LocalPath);
+            if (string.IsNullOrWhiteSpace(name)) name = "image" + ImageExtension(result.MediaType);
+            string path = Path.Combine(Path.GetTempPath(), "NativeBrowser-" + Guid.NewGuid().ToString("N") + "-" + name);
+            try
+            {
+                File.WriteAllBytes(path, result.Data);
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" });
+                return true;
+            }
+            catch (Exception) { try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } return false; }
+        }
+
+        static string ImageExtension(string type)
+        {
+            switch ((type ?? "").ToLowerInvariant())
+            {
+                case "image/jpeg": return ".jpg";
+                case "image/png": return ".png";
+                case "image/gif": return ".gif";
+                case "image/bmp": return ".bmp";
+                case "image/tiff": return ".tif";
+                case "image/webp": return ".webp";
+                case "image/avif": return ".avif";
+                case "image/heic": return ".heic";
+                case "image/svg+xml": return ".svg";
+                default: return ".img";
             }
         }
 

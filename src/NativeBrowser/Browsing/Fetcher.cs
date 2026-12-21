@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using Microsoft.Win32;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -101,12 +103,19 @@ namespace NativeBrowser.Browsing
             switch (Path.GetExtension(path).ToLowerInvariant())
             {
                 case ".htm": case ".html": case ".xhtml": return "text/html";
+                case ".shtml": case ".shtm": return "text/html";
                 case ".txt": case ".log": case ".md": case ".cs": case ".vb": case ".json": case ".xml": case ".js": case ".css": return "text/plain";
                 case ".png": return "image/png";
-                case ".jpg": case ".jpeg": return "image/jpeg";
+                case ".jpg": case ".jpeg": case ".jfif": return "image/jpeg";
                 case ".gif": return "image/gif";
                 case ".bmp": return "image/bmp";
                 case ".ico": return "image/x-icon";
+                case ".tif": case ".tiff": return "image/tiff";
+                case ".svg": return "image/svg+xml";
+                case ".svgz": return "image/svg+xml+gzip";
+                case ".webp": return "image/webp";
+                case ".avif": return "image/avif";
+                case ".heic": case ".heif": return "image/heic";
                 case ".pdf": return "application/pdf";
                 case ".mp4": return "video/mp4";
                 case ".m4v": return "video/x-m4v";
@@ -114,6 +123,16 @@ namespace NativeBrowser.Browsing
                 case ".mov": return "video/quicktime";
                 case ".avi": return "video/x-msvideo";
                 case ".mkv": return "video/x-matroska";
+                case ".mpg": case ".mpeg": return "video/mpeg";
+                case ".m2v": return "video/mpeg2";
+                case ".wmv": return "video/x-ms-wmv";
+                case ".asf": return "video/x-ms-asf";
+                case ".3gp": case ".3gpp": return "video/3gpp";
+                case ".3g2": return "video/3gpp2";
+                case ".ts": case ".m2ts": return "video/mp2t";
+                case ".ogv": return "video/ogg";
+                case ".flv": return "video/x-flv";
+                case ".mpg4": case ".m4p": return "video/mp4";
                 case ".mp3": return "audio/mpeg";
                 case ".m4a": return "audio/mp4";
                 case ".aac": return "audio/aac";
@@ -123,8 +142,37 @@ namespace NativeBrowser.Browsing
                 case ".flac": return "audio/flac";
                 case ".wma": return "audio/x-ms-wma";
                 case ".mid": case ".midi": return "audio/midi";
-                default: return "application/octet-stream";
+                case ".aif": case ".aiff": return "audio/aiff";
+                case ".amr": return "audio/amr";
+                case ".ape": return "audio/ape";
+                case ".ac3": return "audio/ac3";
+                case ".dts": return "audio/vnd.dts";
+                case ".ra": case ".ram": return "audio/vnd.rn-realaudio";
+                case ".mka": return "audio/x-matroska";
+                case ".m3u": case ".m3u8": return "application/vnd.apple.mpegurl";
+                case ".pls": return "audio/x-scpls";
+                case ".cue": return "application/x-cue";
+                default: return RegisteredMime(path) ?? "application/octet-stream";
             }
+        }
+
+        static string RegisteredMime(string path)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.ClassesRoot.OpenSubKey(Path.GetExtension(path)))
+                {
+                    if (key == null) return null;
+                    string type = key.GetValue("Content Type") as string;
+                    if (!string.IsNullOrWhiteSpace(type)) return type;
+                    string perceived = key.GetValue("PerceivedType") as string;
+                    if (string.Equals(perceived, "image", StringComparison.OrdinalIgnoreCase)) return "image/x-windows-registered";
+                    if (string.Equals(perceived, "audio", StringComparison.OrdinalIgnoreCase)) return "audio/x-windows-registered";
+                    if (string.Equals(perceived, "video", StringComparison.OrdinalIgnoreCase)) return "video/x-windows-registered";
+                    return null;
+                }
+            }
+            catch (Exception) { return null; }
         }
 
         static FetchResult FetchFile(Uri uri)
@@ -140,7 +188,16 @@ namespace NativeBrowser.Browsing
                 sb.Append("</ul></body></html>");
                 return Html(uri, sb.ToString());
             }
-            return new FetchResult { FinalUri = uri, Data = File.ReadAllBytes(path), MediaType = MimeFor(path) };
+            byte[] data = File.ReadAllBytes(path);
+            string mediaType = MimeFor(path);
+            if (mediaType == "image/svg+xml+gzip")
+            {
+                using (var input = new MemoryStream(data))
+                using (var gzip = new GZipStream(input, CompressionMode.Decompress))
+                using (var output = new MemoryStream()) { gzip.CopyTo(output); data = output.ToArray(); }
+                mediaType = "image/svg+xml";
+            }
+            return new FetchResult { FinalUri = uri, Data = data, MediaType = mediaType };
         }
 
         static FetchResult FetchData(Uri uri)
