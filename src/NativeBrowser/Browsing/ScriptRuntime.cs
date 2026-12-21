@@ -79,9 +79,22 @@ namespace NativeBrowser.Browsing
                 binaryRequests.Add(id);
                 Fetch(id, url, method, body);
             }));
-            using (Stream stream = typeof(ScriptRuntime).Assembly.GetManifestResourceStream("NativeBrowser.Browsing.BrowserDom.js"))
-            using (var reader = new StreamReader(stream))
-                engine.Execute(reader.ReadToEnd());
+            string[] browserDomModules =
+            {
+                "BrowserDom.js",
+                "BrowserDom.Network.js",
+                "BrowserDom.Platform.js",
+                "BrowserDom.Messaging.js"
+            };
+            foreach (string module in browserDomModules)
+            {
+                string resource = "NativeBrowser.Browsing." + module;
+                using (Stream stream = typeof(ScriptRuntime).Assembly.GetManifestResourceStream(resource))
+                {
+                    if (stream == null) throw new InvalidOperationException("Missing browser DOM module: " + resource);
+                    using (var reader = new StreamReader(stream)) engine.Execute(reader.ReadToEnd());
+                }
+            }
         }
 
         public void Activate()

@@ -26,6 +26,9 @@
   <ItemGroup>
     <PackageReference Include="Jint" Version="4.18.2" />
     <EmbeddedResource Include="Browsing\BrowserDom.js" />
+    <EmbeddedResource Include="Browsing\BrowserDom.Network.js" />
+    <EmbeddedResource Include="Browsing\BrowserDom.Platform.js" />
+    <EmbeddedResource Include="Browsing\BrowserDom.Messaging.js" />
   </ItemGroup>
 
 </Project>
