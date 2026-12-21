@@ -91,10 +91,27 @@ namespace NativeBrowser.Browsing
         public NativeWebView()
         {
             AutoScroll = true;
+            AllowDrop = true;
             BackColor = Color.White;
             DoubleBuffered = true;
             TabStop = true;
             SetStyle(ControlStyles.Selectable, true);
+            DragEnter += (s, e) =>
+            {
+                if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Text) || e.Data.GetDataPresent("UniformResourceLocatorW"))
+                    e.Effect = DragDropEffects.Copy;
+            };
+            DragDrop += (s, e) =>
+            {
+                string input = null;
+                if (e.Data.GetDataPresent(DataFormats.FileDrop))
+                    input = (e.Data.GetData(DataFormats.FileDrop) as string[])?.FirstOrDefault();
+                if (string.IsNullOrWhiteSpace(input) && e.Data.GetDataPresent("UniformResourceLocatorW"))
+                    input = e.Data.GetData("UniformResourceLocatorW") as string;
+                if (string.IsNullOrWhiteSpace(input) && e.Data.GetDataPresent(DataFormats.Text))
+                    input = e.Data.GetData(DataFormats.Text) as string;
+                if (!string.IsNullOrWhiteSpace(input)) Navigate(input.Trim());
+            };
             relayoutTimer.Tick += (s, e) => { relayoutTimer.Stop(); Render(ScrollY); };
             refreshTimer.Tick += (s, e) =>
             {
@@ -316,6 +333,11 @@ namespace NativeBrowser.Browsing
                 html = "<html><head><title>" + WebUtility.HtmlEncode(Path.GetFileName(r.FinalUri.LocalPath)) + "</title></head><body style='margin:0;background:#222'><center><img src='" +
                        WebUtility.HtmlEncode(r.FinalUri.AbsoluteUri) + "'></center></body></html>";
             }
+            else if (mt == "application/pdf" || r.FinalUri.AbsolutePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                ShowPdfActions(r);
+                return null;
+            }
             else if (mt == "" || mt == "text/html" || mt == "application/xhtml+xml")
                 html = Fetcher.Decode(r.Data, r.Charset);
             else if (mt.StartsWith("text/") || mt.Contains("json") || mt.Contains("xml") || mt.Contains("javascript"))
@@ -363,6 +385,66 @@ namespace NativeBrowser.Browsing
                     "NativeBrowser", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             using (var dlg = new SaveFileDialog { FileName = name })
                 if (dlg.ShowDialog(FindForm()) == DialogResult.OK) File.WriteAllBytes(dlg.FileName, r.Data);
+        }
+
+        void ShowPdfActions(FetchResult r)
+        {
+            string name = Path.GetFileName(r.FinalUri.LocalPath);
+            if (string.IsNullOrWhiteSpace(name)) name = "document.pdf";
+            if (!name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) name += ".pdf";
+            using (var dialog = new Form
+            {
+                Text = "PDF document",
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MinimizeBox = false,
+                MaximizeBox = false,
+                ShowInTaskbar = false,
+                ClientSize = new Size(390, 158),
+                Font = new Font("Segoe UI", 9f)
+            })
+            {
+                var message = new Label { Text = "What would you like to do with this PDF?", AutoSize = true, Location = new Point(18, 18) };
+                var source = new Label { Text = name, AutoEllipsis = true, Location = new Point(18, 47), Size = new Size(350, 20), ForeColor = Color.DimGray };
+                var open = new Button { Text = "Open PDF", Location = new Point(18, 92), Size = new Size(92, 32), DialogResult = DialogResult.Yes };
+                var save = new Button { Text = "Download", Location = new Point(116, 92), Size = new Size(92, 32), DialogResult = DialogResult.No };
+                var print = new Button { Text = "Print", Location = new Point(214, 92), Size = new Size(72, 32), DialogResult = DialogResult.Retry };
+                var cancel = new Button { Text = "Cancel", Location = new Point(292, 92), Size = new Size(76, 32), DialogResult = DialogResult.Cancel };
+                dialog.Controls.AddRange(new Control[] { message, source, open, save, print, cancel });
+                dialog.AcceptButton = open; dialog.CancelButton = cancel;
+                DialogResult action = dialog.ShowDialog(FindForm());
+                if (action == DialogResult.Cancel) return;
+                string path = null;
+                if (action == DialogResult.No)
+                {
+                    using (var saveDialog = new SaveFileDialog { FileName = name, Filter = "PDF files (*.pdf)|*.pdf|All files (*.*)|*.*", DefaultExt = "pdf" })
+                        if (saveDialog.ShowDialog(FindForm()) == DialogResult.OK)
+                        {
+                            File.WriteAllBytes(saveDialog.FileName, r.Data);
+                            SetStatus("PDF saved");
+                        }
+                    return;
+                }
+                if (action == DialogResult.Yes || action == DialogResult.Retry)
+                {
+                    path = Path.Combine(Path.GetTempPath(), "NativeBrowser-" + Guid.NewGuid().ToString("N") + "-" + name);
+                    File.WriteAllBytes(path, r.Data);
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(path)
+                        {
+                            UseShellExecute = true,
+                            Verb = action == DialogResult.Retry ? "print" : "open",
+                            WindowStyle = action == DialogResult.Retry ? ProcessWindowStyle.Hidden : ProcessWindowStyle.Normal
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(FindForm(), "Windows could not " + (action == DialogResult.Retry ? "print" : "open") + " this PDF. " + ex.Message,
+                            "PDF document", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+            }
         }
 
         async Task<PageData> BuildHtmlPage(string html, Uri shownUri, NavRequest req, CancellationToken ct, Uri baseUri = null)

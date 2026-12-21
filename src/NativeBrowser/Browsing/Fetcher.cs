@@ -107,6 +107,7 @@ namespace NativeBrowser.Browsing
                 case ".gif": return "image/gif";
                 case ".bmp": return "image/bmp";
                 case ".ico": return "image/x-icon";
+                case ".pdf": return "application/pdf";
                 default: return "application/octet-stream";
             }
         }
