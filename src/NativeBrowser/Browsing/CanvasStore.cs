@@ -1,3 +1,5 @@
+using NativeBrowser.Core;
+using NativeBrowser.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -6,8 +8,6 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
-using NativeBrowser.Core;
-using NativeBrowser.Rendering;
 
 namespace NativeBrowser.Browsing
 {

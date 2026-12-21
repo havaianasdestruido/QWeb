@@ -1,3 +1,6 @@
+using NativeBrowser.Browsing;
+using NativeBrowser.Controls;
+using NativeBrowser.Core;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -5,9 +8,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
-using NativeBrowser.Browsing;
-using NativeBrowser.Controls;
-using NativeBrowser.Core;
 
 namespace NativeBrowser.Rendering
 {
@@ -35,8 +35,13 @@ namespace NativeBrowser.Rendering
                 case "iframe": case "object": case "embed": case "video": case "audio": c = CreatePlaceholder(e, availW); break;
                 case "canvas":
                     int canvasW = Math.Max(1, AttrInt(e, "width", 300)), canvasH = Math.Max(1, AttrInt(e, "height", 150));
-                    c = new PictureBox { SizeMode = PictureBoxSizeMode.StretchImage, Image = ctx.GetCanvas?.Invoke(e),
-                        BackColor = Color.Transparent, Size = Fit(e, Z(canvasW), Z(canvasH), availW) };
+                    c = new PictureBox
+                    {
+                        SizeMode = PictureBoxSizeMode.StretchImage,
+                        Image = ctx.GetCanvas?.Invoke(e),
+                        BackColor = Color.Transparent,
+                        Size = Fit(e, Z(canvasW), Z(canvasH), availW)
+                    };
                     break;
                 case "svg": c = CreateSvgSpace(e, availW); break;
             }

@@ -1,7 +1,7 @@
+using NativeBrowser.Core;
 using System;
 using System.Collections.Generic;
 using System.Text;
-using NativeBrowser.Core;
 
 namespace NativeBrowser.Browsing
 {

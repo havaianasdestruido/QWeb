@@ -1,9 +1,6 @@
 Option Strict Off
 Option Explicit On
 Option Infer On
-
-Imports System.Collections.Generic
-Imports System.Linq
 Imports System.Net
 Imports System.Text
 Imports System.Text.RegularExpressions

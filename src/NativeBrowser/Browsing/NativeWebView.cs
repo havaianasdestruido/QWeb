@@ -1,3 +1,5 @@
+using NativeBrowser.Core;
+using NativeBrowser.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -10,8 +12,6 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using NativeBrowser.Core;
-using NativeBrowser.Rendering;
 
 namespace NativeBrowser.Browsing
 {
@@ -370,7 +370,8 @@ namespace NativeBrowser.Browsing
                     else if (src == null)
                         scripts.Add(Task.FromResult(new ScriptSource
                         {
-                            Text = el.TextContent(), Deferred = deferred,
+                            Text = el.TextContent(),
+                            Deferred = deferred,
                             ModuleUrl = module ? new UriBuilder(doc.BaseUri) { Fragment = "inline-module-" + scripts.Count }.Uri.AbsoluteUri : null
                         }));
                 }
@@ -834,7 +835,13 @@ namespace NativeBrowser.Browsing
         {
             switch (keyData & Keys.KeyCode)
             {
-                case Keys.Up: case Keys.Down: case Keys.PageUp: case Keys.PageDown: case Keys.Home: case Keys.End: case Keys.Space:
+                case Keys.Up:
+                case Keys.Down:
+                case Keys.PageUp:
+                case Keys.PageDown:
+                case Keys.Home:
+                case Keys.End:
+                case Keys.Space:
                     return true;
             }
             return base.IsInputKey(keyData);

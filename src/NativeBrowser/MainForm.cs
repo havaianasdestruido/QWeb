@@ -1,3 +1,5 @@
+using NativeBrowser.Browsing;
+using NativeBrowser.Controls;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -6,8 +8,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using NativeBrowser.Browsing;
-using NativeBrowser.Controls;
 
 namespace NativeBrowser
 {
@@ -51,8 +51,15 @@ namespace NativeBrowser
 
         static Button CaptionButton(string text)
         {
-            var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, ForeColor = Color.White,
-                BackColor = BrowserRibbon.Navy, TabStop = true, Margin = Padding.Empty };
+            var b = new Button
+            {
+                Text = text,
+                FlatStyle = FlatStyle.Flat,
+                ForeColor = Color.White,
+                BackColor = BrowserRibbon.Navy,
+                TabStop = true,
+                Margin = Padding.Empty
+            };
             b.FlatAppearance.BorderSize = 0;
             b.FlatAppearance.MouseOverBackColor = Color.FromArgb(65, 108, 162);
             return b;

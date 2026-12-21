@@ -1,9 +1,9 @@
+using Jint;
+using Jint.Runtime.Modules;
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Jint;
-using Jint.Runtime.Modules;
 
 namespace NativeBrowser.Browsing
 {

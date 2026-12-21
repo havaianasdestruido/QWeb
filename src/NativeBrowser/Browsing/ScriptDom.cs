@@ -1,10 +1,10 @@
+using NativeBrowser.Core;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Net;
 using System.Drawing;
 using System.Globalization;
-using NativeBrowser.Core;
+using System.Linq;
+using System.Net;
 
 namespace NativeBrowser.Browsing
 {

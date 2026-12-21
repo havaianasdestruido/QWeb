@@ -1,10 +1,10 @@
+using NativeBrowser.Core;
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
-using NativeBrowser.Core;
 
 namespace NativeBrowser.Controls
 {
@@ -66,15 +66,17 @@ namespace NativeBrowser.Controls
                     float w = Attr(e, "width"), h = Attr(e, "height");
                     if (w > 0 && h > 0) p.AddRectangle(new RectangleF(Attr(e, "x"), Attr(e, "y"), w, h));
                     break;
-                case "circle": case "ellipse":
+                case "circle":
+                case "ellipse":
                     float rx = Attr(e, e.TagName == "circle" ? "r" : "rx"), ry = Attr(e, e.TagName == "circle" ? "r" : "ry");
                     if (rx > 0 && ry > 0) p.AddEllipse(Attr(e, "cx") - rx, Attr(e, "cy") - ry, 2 * rx, 2 * ry);
                     break;
                 case "line": p.AddLine(Attr(e, "x1"), Attr(e, "y1"), Attr(e, "x2"), Attr(e, "y2")); break;
-                case "polygon": case "polyline":
+                case "polygon":
+                case "polyline":
                     var points = Tokens.Matches(e.GetAttribute("points") ?? "");
                     for (int i = 2; i + 1 < points.Count; i += 2)
-                        p.AddLine(Number(points[i-2].Value), Number(points[i-1].Value), Number(points[i].Value), Number(points[i+1].Value));
+                        p.AddLine(Number(points[i - 2].Value), Number(points[i - 1].Value), Number(points[i].Value), Number(points[i + 1].Value));
                     if (e.TagName == "polygon" && p.PointCount > 0) p.CloseFigure();
                     break;
                 case "path": ReadPath(p, e.GetAttribute("d") ?? ""); break;
@@ -96,7 +98,7 @@ namespace NativeBrowser.Controls
                 int count = op == 'M' || op == 'L' || op == 'T' ? 2 : op == 'H' || op == 'V' ? 1 : op == 'C' ? 6 : op == 'S' || op == 'Q' ? 4 : op == 'A' ? 7 : 0;
                 if (count == 0 || i + count > t.Count) break;
                 float[] a = new float[count]; bool valid = true;
-                for (int n = 0; n < count; n++) { if (char.IsLetter(t[i+n].Value[0])) { valid = false; break; } a[n] = Number(t[i+n].Value); }
+                for (int n = 0; n < count; n++) { if (char.IsLetter(t[i + n].Value[0])) { valid = false; break; } a[n] = Number(t[i + n].Value); }
                 if (!valid) break;
                 i += count;
                 PointF P(float x, float y) => new PointF(x + (rel ? cur.X : 0), y + (rel ? cur.Y : 0));
@@ -108,11 +110,12 @@ namespace NativeBrowser.Controls
                     case 'H': end = new PointF(a[0] + (rel ? cur.X : 0), cur.Y); path.AddLine(cur, end); cur = end; break;
                     case 'V': end = new PointF(cur.X, a[0] + (rel ? cur.Y : 0)); path.AddLine(cur, end); cur = end; break;
                     case 'C': { var c1 = P(a[0], a[1]); control = P(a[2], a[3]); end = P(a[4], a[5]); path.AddBezier(cur, c1, control, end); cur = end; break; }
-                    case 'S': { var c1 = previous == 'C' || previous == 'S' ? new PointF(2*cur.X-control.X, 2*cur.Y-control.Y) : cur; control = P(a[0], a[1]); end = P(a[2], a[3]); path.AddBezier(cur, c1, control, end); cur = end; break; }
-                    case 'Q': case 'T':
-                        var q = op == 'Q' ? P(a[0], a[1]) : previous == 'Q' || previous == 'T' ? new PointF(2*cur.X-control.X, 2*cur.Y-control.Y) : cur;
+                    case 'S': { var c1 = previous == 'C' || previous == 'S' ? new PointF(2 * cur.X - control.X, 2 * cur.Y - control.Y) : cur; control = P(a[0], a[1]); end = P(a[2], a[3]); path.AddBezier(cur, c1, control, end); cur = end; break; }
+                    case 'Q':
+                    case 'T':
+                        var q = op == 'Q' ? P(a[0], a[1]) : previous == 'Q' || previous == 'T' ? new PointF(2 * cur.X - control.X, 2 * cur.Y - control.Y) : cur;
                         end = op == 'Q' ? P(a[2], a[3]) : P(a[0], a[1]);
-                        path.AddBezier(cur, new PointF(cur.X + (q.X-cur.X)*2/3, cur.Y + (q.Y-cur.Y)*2/3), new PointF(end.X + (q.X-end.X)*2/3, end.Y + (q.Y-end.Y)*2/3), end);
+                        path.AddBezier(cur, new PointF(cur.X + (q.X - cur.X) * 2 / 3, cur.Y + (q.Y - cur.Y) * 2 / 3), new PointF(end.X + (q.X - end.X) * 2 / 3, end.Y + (q.Y - end.Y) * 2 / 3), end);
                         control = q; cur = end; break;
                     case 'A': end = P(a[5], a[6]); Arc(path, cur, end, a[0], a[1], a[2], a[3] != 0, a[4] != 0); cur = end; break;
                 }
@@ -128,27 +131,27 @@ namespace NativeBrowser.Controls
             double phi = rotation * Math.PI / 180, c = Math.Cos(phi), s = Math.Sin(phi);
             double dx = (from.X - to.X) / 2, dy = (from.Y - to.Y) / 2;
             double x = c * dx + s * dy, y = -s * dx + c * dy;
-            double scale = x*x/(rx*rx) + y*y/(ry*ry);
+            double scale = x * x / (rx * rx) + y * y / (ry * ry);
             if (scale > 1) { scale = Math.Sqrt(scale); rx *= scale; ry *= scale; }
-            double den = rx*rx*y*y + ry*ry*x*x;
-            double f = den == 0 ? 0 : Math.Sqrt(Math.Max(0, (rx*rx*ry*ry - den) / den)) * (large == sweep ? -1 : 1);
+            double den = rx * rx * y * y + ry * ry * x * x;
+            double f = den == 0 ? 0 : Math.Sqrt(Math.Max(0, (rx * rx * ry * ry - den) / den)) * (large == sweep ? -1 : 1);
             double cxp = f * rx * y / ry, cyp = -f * ry * x / rx;
-            double cx = c*cxp - s*cyp + (from.X+to.X)/2, cy = s*cxp + c*cyp + (from.Y+to.Y)/2;
-            double ux = (x-cxp)/rx, uy = (y-cyp)/ry, vx = (-x-cxp)/rx, vy = (-y-cyp)/ry;
-            double start = Math.Atan2(uy, ux), delta = Math.Atan2(ux*vy - uy*vx, ux*vx + uy*vy);
-            if (!sweep && delta > 0) delta -= 2*Math.PI;
-            if (sweep && delta < 0) delta += 2*Math.PI;
-            int segments = Math.Max(1, (int)Math.Ceiling(Math.Abs(delta)/(Math.PI/2)));
+            double cx = c * cxp - s * cyp + (from.X + to.X) / 2, cy = s * cxp + c * cyp + (from.Y + to.Y) / 2;
+            double ux = (x - cxp) / rx, uy = (y - cyp) / ry, vx = (-x - cxp) / rx, vy = (-y - cyp) / ry;
+            double start = Math.Atan2(uy, ux), delta = Math.Atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+            if (!sweep && delta > 0) delta -= 2 * Math.PI;
+            if (sweep && delta < 0) delta += 2 * Math.PI;
+            int segments = Math.Max(1, (int)Math.Ceiling(Math.Abs(delta) / (Math.PI / 2)));
             double step = delta / segments;
             PointF Point(double angle, double tangent)
             {
                 double px = rx * (Math.Cos(angle) - tangent * Math.Sin(angle));
                 double py = ry * (Math.Sin(angle) + tangent * Math.Cos(angle));
-                return new PointF((float)(cx + c*px - s*py), (float)(cy + s*px + c*py));
+                return new PointF((float)(cx + c * px - s * py), (float)(cy + s * px + c * py));
             }
             for (int n = 0; n < segments; n++)
             {
-                double a = start + n*step, b = a + step, k = 4.0/3 * Math.Tan(step/4);
+                double a = start + n * step, b = a + step, k = 4.0 / 3 * Math.Tan(step / 4);
                 path.AddBezier(Point(a, 0), Point(a, k), Point(b, -k), Point(b, 0));
             }
         }

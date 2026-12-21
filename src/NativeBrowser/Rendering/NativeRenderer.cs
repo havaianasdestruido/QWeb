@@ -1,3 +1,5 @@
+using NativeBrowser.Controls;
+using NativeBrowser.Core;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -5,8 +7,6 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Windows.Forms;
-using NativeBrowser.Controls;
-using NativeBrowser.Core;
 
 namespace NativeBrowser.Rendering
 {
@@ -501,8 +501,20 @@ namespace NativeBrowser.Rendering
         {
             switch (tag)
             {
-                case "img": case "input": case "button": case "select": case "textarea": case "progress": case "meter":
-                case "iframe": case "object": case "embed": case "video": case "audio": case "canvas": case "svg":
+                case "img":
+                case "input":
+                case "button":
+                case "select":
+                case "textarea":
+                case "progress":
+                case "meter":
+                case "iframe":
+                case "object":
+                case "embed":
+                case "video":
+                case "audio":
+                case "canvas":
+                case "svg":
                     return true;
             }
             return false;
@@ -527,10 +539,20 @@ namespace NativeBrowser.Rendering
             if ((fl == "left" || fl == "right") && (d == "block" || d == "list-item" || d == "inline")) return "inline-block";
             switch (d)
             {
-                case "flex": case "grid": case "table-row": case "table-row-group": case "table-header-group":
-                case "table-footer-group": case "table-caption": case "table-column": case "table-column-group":
+                case "flex":
+                case "grid":
+                case "table-row":
+                case "table-row-group":
+                case "table-header-group":
+                case "table-footer-group":
+                case "table-caption":
+                case "table-column":
+                case "table-column-group":
                     return "block";
-                case "inline-flex": case "inline-grid": case "inline-table": case "table-cell":
+                case "inline-flex":
+                case "inline-grid":
+                case "inline-table":
+                case "table-cell":
                     return "inline-block";
                 case "contents":
                     return "inline";
@@ -1215,9 +1237,20 @@ namespace NativeBrowser.Rendering
         {
             return new Item
             {
-                Kind = 0, Text = text, Font = ts.Font, Color = ts.Color, Bg = ts.Bg, Under = ts.Under, Strike = ts.Strike,
-                Link = ts.Link, LinkUri = ts.LinkUri, LabelEl = ts.LabelEl, Title = ts.Title, Element = ts.Element,
-                W = Measure(text, ts.Font), H = Math.Max(ts.Font.Height, ts.LH)
+                Kind = 0,
+                Text = text,
+                Font = ts.Font,
+                Color = ts.Color,
+                Bg = ts.Bg,
+                Under = ts.Under,
+                Strike = ts.Strike,
+                Link = ts.Link,
+                LinkUri = ts.LinkUri,
+                LabelEl = ts.LabelEl,
+                Title = ts.Title,
+                Element = ts.Element,
+                W = Measure(text, ts.Font),
+                H = Math.Max(ts.Font.Height, ts.LH)
             };
         }
 
@@ -1256,8 +1289,18 @@ namespace NativeBrowser.Rendering
                 }
                 Item part = first ? it : new Item
                 {
-                    Kind = 0, Font = it.Font, Color = it.Color, Bg = it.Bg, Under = it.Under, Strike = it.Strike,
-                    Link = it.Link, LinkUri = it.LinkUri, LabelEl = it.LabelEl, Title = it.Title, Element = it.Element, H = it.H
+                    Kind = 0,
+                    Font = it.Font,
+                    Color = it.Color,
+                    Bg = it.Bg,
+                    Under = it.Under,
+                    Strike = it.Strike,
+                    Link = it.Link,
+                    LinkUri = it.LinkUri,
+                    LabelEl = it.LabelEl,
+                    Title = it.Title,
+                    Element = it.Element,
+                    H = it.H
                 };
                 part.Text = rest.Substring(0, lo);
                 part.W = Measure(part.Text, part.Font);

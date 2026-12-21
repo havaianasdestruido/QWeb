@@ -124,8 +124,17 @@ namespace NativeBrowser.Controls
 
         public static void Command(FlowLayoutPanel group, string text, Action action)
         {
-            var button = new Button { Text = text, AutoSize = true, Height = 34, FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White, ForeColor = Navy, Margin = new Padding(3, 3, 3, 2), Padding = new Padding(6, 0, 6, 0) };
+            var button = new Button
+            {
+                Text = text,
+                AutoSize = true,
+                Height = 34,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = Navy,
+                Margin = new Padding(3, 3, 3, 2),
+                Padding = new Padding(6, 0, 6, 0)
+            };
             button.FlatAppearance.BorderColor = Color.FromArgb(134, 162, 199);
             button.FlatAppearance.MouseOverBackColor = Color.FromArgb(197, 218, 244);
             button.Click += (s, e) => action();

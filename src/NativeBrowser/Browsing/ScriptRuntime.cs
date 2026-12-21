@@ -1,6 +1,8 @@
+using Jint;
+using NativeBrowser.Core;
 using System;
-using System.Collections.Generic;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -8,10 +10,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
-using Jint;
-using NativeBrowser.Core;
 
 namespace NativeBrowser.Browsing
 {
@@ -236,7 +235,9 @@ namespace NativeBrowser.Browsing
             requestTokens[id] = token;
             requests[id] = Fetcher.FetchAsync(new NavRequest
             {
-                Uri = uri, Method = method, Referrer = baseUri,
+                Uri = uri,
+                Method = method,
+                Referrer = baseUri,
                 Body = body.Length == 0 ? null : Encoding.UTF8.GetBytes(body),
                 ContentType = "text/plain;charset=UTF-8",
                 Progress = binaryRequests.Contains(id) ? (Action<long, long, int>)((loaded, total, status) =>
