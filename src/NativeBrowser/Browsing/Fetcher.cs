@@ -19,6 +19,7 @@ namespace NativeBrowser.Browsing
         public byte[] Body;
         public string ContentType;
         public Uri Referrer;
+        public IDictionary<string, string> Headers;
         public Action<long, long, int> Progress;
     }
 
@@ -29,6 +30,8 @@ namespace NativeBrowser.Browsing
         public string MediaType = "";
         public string Charset;
         public int Status = 200;
+        public string StatusText = "OK";
+        public IDictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Loads http(s), file, data and about: resources.</summary>
@@ -149,6 +152,13 @@ namespace NativeBrowser.Browsing
             wr.ReadWriteTimeout = 30000;
             wr.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8";
             wr.Headers[HttpRequestHeader.AcceptLanguage] = CultureInfo.CurrentUICulture.Name + ",en;q=0.6";
+            if (req.Headers != null)
+                foreach (var header in req.Headers)
+                    if (!string.IsNullOrWhiteSpace(header.Key) && header.Value != null &&
+                        !header.Key.Equals("Host", StringComparison.OrdinalIgnoreCase) &&
+                        !header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) &&
+                        !header.Key.Equals("User-Agent", StringComparison.OrdinalIgnoreCase))
+                        wr.Headers[header.Key] = header.Value;
             if (req.Referrer != null) { try { wr.Referer = req.Referrer.AbsoluteUri; } catch (Exception) { } }
             if (req.Body != null)
             {
@@ -195,6 +205,8 @@ namespace NativeBrowser.Browsing
                         FinalUri = resp.ResponseUri,
                         Data = ms.ToArray(),
                         Status = (int)resp.StatusCode,
+                        StatusText = resp.StatusDescription,
+                        Headers = CopyHeaders(resp.Headers),
                         MediaType = ctype.Split(';')[0].Trim().ToLowerInvariant()
                     };
                     Match m = Regex.Match(ctype, @"charset\s*=\s*[""']?([\w\-]+)", RegexOptions.IgnoreCase);
@@ -202,6 +214,14 @@ namespace NativeBrowser.Browsing
                     return res;
                 }
             }
+        }
+
+        static IDictionary<string, string> CopyHeaders(WebHeaderCollection headers)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string key in headers.AllKeys)
+                if (!string.IsNullOrEmpty(key)) result[key] = headers[key];
+            return result;
         }
 
         /// <summary>Decodes bytes using BOM, HTTP charset, meta charset, then UTF-8 / Windows-1252.</summary>
