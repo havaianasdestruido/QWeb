@@ -25,6 +25,10 @@ namespace NativeBrowser
         readonly IconButton favBtn = new IconButton { Glyph = Glyph.Star };
         readonly IconButton toolsBtn = new IconButton { Glyph = Glyph.Gear };
         readonly Panel top = new Panel { Height = 42, Dock = DockStyle.Top };
+        readonly MenuStrip ieMenu = new MenuStrip { Dock = DockStyle.Top, Visible = false, BackColor = Color.FromArgb(245, 245, 245) };
+        readonly ToolStrip ieToolbar = new ToolStrip { Dock = DockStyle.Top, Visible = false, GripStyle = ToolStripGripStyle.Hidden, Height = 38, Padding = new Padding(4, 3, 4, 3), BackColor = Color.FromArgb(245, 245, 245) };
+        readonly ToolStripTextBox ieAddress = new ToolStripTextBox { AutoSize = false, Width = 380, ToolTipText = "Address" };
+        readonly ToolStripTextBox ieSearch = new ToolStripTextBox { AutoSize = false, Width = 150, ToolTipText = "Search" };
         readonly Panel tabRow = new Panel { Height = 32, Dock = DockStyle.Top, BackColor = BrowserRibbon.Navy };
         readonly Button menuBtn = CaptionButton("NativeBrowser");
         readonly Button refreshBtn = CaptionButton("↻");
@@ -44,6 +48,8 @@ namespace NativeBrowser
         readonly List<NativeWebView> views = new List<NativeWebView>();
         readonly List<string[]> favorites = new List<string[]>();
         static readonly string FavFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser", "favorites.txt");
+        static readonly string UiFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser", "ui-style.txt");
+        bool ieLike = true;
 
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -78,10 +84,13 @@ namespace NativeBrowser
             StartPosition = FormStartPosition.CenterScreen;
             KeyPreview = true;
             Font = new Font("Segoe UI", 9f);
+            LoadUiStyle();
 
             top.Paint += (s, e) =>
             {
-                using (var b = new LinearGradientBrush(top.ClientRectangle, Color.FromArgb(74, 116, 170), BrowserRibbon.Navy, 90f)) e.Graphics.FillRectangle(b, top.ClientRectangle);
+                Color start = ieLike ? Color.FromArgb(238, 238, 238) : Color.FromArgb(74, 116, 170);
+                Color end = ieLike ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
+                using (var b = new LinearGradientBrush(top.ClientRectangle, start, end, 90f)) e.Graphics.FillRectangle(b, top.ClientRectangle);
             };
             top.Controls.AddRange(new Control[] { back, fwd, addr, homeBtn, favBtn, toolsBtn, menuBtn, refreshBtn, minimizeBtn, maximizeBtn, closeBtn, dragArea });
             tabs.Dock = DockStyle.Fill;
@@ -112,9 +121,12 @@ namespace NativeBrowser
             Controls.Add(ribbon);
             Controls.Add(favBar);
             Controls.Add(tabRow);
+            Controls.Add(ieToolbar);
+            Controls.Add(ieMenu);
             Controls.Add(top);
             Controls.Add(status);
             top.Resize += (s, e) => LayoutTop();
+            Resize += (s, e) => LayoutIE();
 
             back.Click += (s, e) => { if (Current != null) Current.GoBack(); };
             fwd.Click += (s, e) => { if (Current != null) Current.GoForward(); };
@@ -124,6 +136,8 @@ namespace NativeBrowser
             addr.Navigate += (s, text) => { if (Current != null) Current.Navigate(text); };
             addr.RefreshClicked += (s, e) => { if (Current != null) Current.Refresh(); };
             addr.StopClicked += (s, e) => { if (Current != null) Current.Stop(); };
+            ieAddress.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Open(ieAddress.Text); } };
+            ieSearch.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Open(ieSearch.Text); } };
             tabs.SelectedChanged += (s, e) => SyncChrome();
             tabs.NewTabRequested += (s, e) => NewTab(Home);
             tabs.CloseRequested += (s, i) => CloseTab(i);
@@ -131,9 +145,11 @@ namespace NativeBrowser
             LoadFavorites();
             BuildRibbon();
             BuildFavBar();
-            ribbon.Visible = false;
-            favBar.Visible = false;
+            BuildIEMenu();
+            BuildIEToolbar();
+            SetUiStyle(ieLike, false);
             LayoutTop();
+            LayoutIE();
             Application.AddMessageFilter(this);
             FormClosed += (s, e) => { Application.RemoveMessageFilter(this); captionTips.Dispose(); };
 
@@ -164,6 +180,105 @@ namespace NativeBrowser
             dragArea.ForeColor = Color.White;
             dragArea.TextAlign = ContentAlignment.MiddleCenter;
             dragArea.AutoEllipsis = true;
+            if (ieLike) dragArea.SetBounds(8, 0, Math.Max(0, right - 16), 42);
+        }
+
+        void LayoutIE()
+        {
+            int width = Math.Max(640, ClientSize.Width - 20);
+            int fieldsWidth = Math.Max(210, width - 410);
+            ieAddress.Width = Math.Min(480, Math.Max(120, fieldsWidth - 120));
+            ieSearch.Width = Math.Min(190, Math.Max(90, fieldsWidth - ieAddress.Width));
+        }
+
+        void LoadUiStyle()
+        {
+            try { ieLike = !File.Exists(UiFile) || !string.Equals(File.ReadAllText(UiFile).Trim(), "current", StringComparison.OrdinalIgnoreCase); }
+            catch (IOException) { ieLike = true; }
+        }
+
+        void SetUiStyle(bool useIE, bool save)
+        {
+            ieLike = useIE;
+            if (save)
+            {
+                try { Directory.CreateDirectory(Path.GetDirectoryName(UiFile)); File.WriteAllText(UiFile, useIE ? "ie-like" : "current"); }
+                catch (IOException) { }
+            }
+            foreach (Control c in new Control[] { back, fwd, addr, homeBtn, favBtn, toolsBtn, refreshBtn }) c.Visible = !useIE;
+            menuBtn.Visible = !useIE;
+            ieMenu.Visible = useIE;
+            ieToolbar.Visible = useIE;
+            favBar.Visible = useIE;
+            if (useIE) ribbon.Visible = false;
+            tabRow.BackColor = useIE ? Color.FromArgb(207, 221, 239) : BrowserRibbon.Navy;
+            favBar.BackColor = useIE ? Color.FromArgb(239, 239, 239) : BrowserRibbon.Navy;
+            foreach (Control c in favBar.Controls) if (c is Button b) b.ForeColor = useIE ? Color.FromArgb(40, 40, 40) : Color.White;
+            foreach (Button b in new[] { minimizeBtn, maximizeBtn, closeBtn })
+            {
+                b.BackColor = useIE ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
+                b.ForeColor = useIE ? Color.FromArgb(35, 35, 35) : Color.White;
+                b.FlatAppearance.MouseOverBackColor = useIE ? Color.FromArgb(190, 210, 235) : Color.FromArgb(65, 108, 162);
+            }
+            top.Invalidate();
+            LayoutTop(); LayoutIE();
+        }
+
+        void BuildIEToolbar()
+        {
+            var backItem = new ToolStripButton("◀") { ToolTipText = "Back" };
+            backItem.Click += (s, e) => Current?.GoBack();
+            var forwardItem = new ToolStripButton("▶") { ToolTipText = "Forward" };
+            forwardItem.Click += (s, e) => Current?.GoForward();
+            var refreshItem = new ToolStripButton("Refresh") { ToolTipText = "Refresh (F5)" };
+            refreshItem.Click += (s, e) => { if (Current != null) { if (Current.IsLoading) Current.Stop(); else Current.Refresh(); } };
+            var homeItem = new ToolStripButton("Home"); homeItem.Click += (s, e) => Open(Home);
+            var go = new ToolStripButton("Go"); go.Click += (s, e) => Open(ieAddress.Text);
+            var search = new ToolStripButton("Search"); search.Click += (s, e) => Open(ieSearch.Text);
+            ieToolbar.Items.AddRange(new ToolStripItem[] { backItem, forwardItem, refreshItem, homeItem,
+                new ToolStripLabel("Address"), ieAddress, go, new ToolStripSeparator(), ieSearch, search });
+        }
+
+        void BuildIEMenu()
+        {
+            var file = new ToolStripMenuItem("File");
+            file.DropDownItems.Add("New tab", null, (s, e) => NewTab(Home));
+            file.DropDownItems.Add("Close tab", null, (s, e) => CloseTab(tabs.SelectedIndex));
+            file.DropDownItems.Add(new ToolStripSeparator());
+            file.DropDownItems.Add("Exit", null, (s, e) => Close());
+            var edit = new ToolStripMenuItem("Edit");
+            edit.DropDownItems.Add("Select address", null, (s, e) => { ieAddress.Focus(); ieAddress.SelectAll(); });
+            var view = new ToolStripMenuItem("View");
+            view.DropDownItems.Add("Back", null, (s, e) => Current?.GoBack());
+            view.DropDownItems.Add("Forward", null, (s, e) => Current?.GoForward());
+            view.DropDownItems.Add("Stop", null, (s, e) => Current?.Stop());
+            view.DropDownItems.Add("Refresh", null, (s, e) => Current?.Refresh());
+            var zoom = new ToolStripMenuItem("Zoom");
+            foreach (int percent in new[] { 50, 75, 100, 125, 150, 200, 300 })
+                zoom.DropDownItems.Add(percent + "%", null, (s, e) => { if (Current != null) Current.ZoomFactor = percent / 100f; });
+            view.DropDownItems.Add(zoom);
+            view.DropDownItems.Add("View source", null, (s, e) => ViewSource());
+            view.DropDownItems.Add(new ToolStripSeparator());
+            var showFavorites = new ToolStripMenuItem("Favorites bar") { Checked = favBar.Visible, CheckOnClick = true };
+            showFavorites.CheckedChanged += (s, e) => favBar.Visible = showFavorites.Checked;
+            view.DropDownItems.Add(showFavorites);
+            var fav = new ToolStripMenuItem("Favorites");
+            fav.DropDownItems.Add("Add to Favorites", null, (s, e) => AddFavorite());
+            fav.DropDownItems.Add(new ToolStripSeparator());
+            foreach (string[] entry in favorites)
+            {
+                string url = entry[1];
+                fav.DropDownItems.Add(entry[0], null, (s, e) => Open(url));
+            }
+            var tools = new ToolStripMenuItem("Tools");
+            var toggle = new ToolStripMenuItem("IE-like interface") { Checked = true, CheckOnClick = true };
+            toggle.Click += (s, e) => SetUiStyle(toggle.Checked, true);
+            tools.DropDownItems.Add(toggle);
+            tools.DropDownItems.Add("Current NativeBrowser interface", null, (s, e) => SetUiStyle(false, true));
+            tools.DropDownItems.Add(new ToolStripSeparator());
+            tools.DropDownItems.Add("About", null, (s, e) => ShowAbout());
+            var help = new ToolStripMenuItem("Help"); help.DropDownItems.Add("About NativeBrowser", null, (s, e) => ShowAbout());
+            ieMenu.Items.AddRange(new ToolStripItem[] { file, edit, view, fav, tools, help });
         }
 
         void CaptionMouseDown(object sender, MouseEventArgs e)
@@ -249,11 +364,12 @@ namespace NativeBrowser
             back.Enabled = v.CanGoBack;
             fwd.Enabled = v.CanGoForward;
             addr.Url = v.Url != null ? v.Url.OriginalString : "";
+            if (!ieAddress.Focused) ieAddress.Text = v.Url != null ? v.Url.OriginalString : "";
             addr.Loading = v.IsLoading;
             refreshBtn.Text = v.IsLoading ? "×" : "↻";
             captionTips.SetToolTip(refreshBtn, v.IsLoading ? "Stop loading" : "Refresh (F5)");
             addr.Favicon = v.Favicon;
-            Text = (string.IsNullOrEmpty(v.DocumentTitle) ? "New tab" : v.DocumentTitle) + " - NativeBrowser";
+            Text = (string.IsNullOrEmpty(v.DocumentTitle) ? "New tab" : v.DocumentTitle) + (ieLike ? " - IE-like" : " - NativeBrowser");
             dragArea.Text = v.DocumentTitle ?? "New tab";
             zoomBtn.Text = (int)Math.Round(v.ZoomFactor * 100) + "%";
             if (!v.IsLoading) statusText.Text = "Done";
@@ -311,6 +427,7 @@ namespace NativeBrowser
         {
             ribbon.ApplicationButton.DropDownItems.Add("New tab", null, (s, e) => NewTab(Home));
             ribbon.ApplicationButton.DropDownItems.Add("Settings", null, (s, e) => ShowTools());
+            ribbon.ApplicationButton.DropDownItems.Add(new ToolStripMenuItem("IE-like interface", null, (s, e) => SetUiStyle(!ieLike, true)) { Checked = ieLike, CheckOnClick = true });
             ribbon.ApplicationButton.DropDownItems.Add(new ToolStripSeparator());
             ribbon.ApplicationButton.DropDownItems.Add("About", null, (s, e) => ShowAbout());
             ribbon.ApplicationButton.DropDownItems.Add(ribbon.CustomizeQuickAccess);
@@ -380,6 +497,9 @@ namespace NativeBrowser
         {
             var menu = toolsMenu;
             ClearMenu(menu);
+            menu.Items.Add(new ToolStripMenuItem("IE-like interface") { Checked = ieLike, CheckOnClick = true });
+            ((ToolStripMenuItem)menu.Items[0]).Click += (s, e) => SetUiStyle(((ToolStripMenuItem)s).Checked, true);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Zoom in", null, (s, e) => Zoom(0.1f));
             menu.Items.Add("Zoom out", null, (s, e) => Zoom(-0.1f));
             menu.Items.Add("Reset zoom", null, (s, e) => { if (Current != null) Current.ZoomFactor = 1f; });
@@ -396,6 +516,8 @@ namespace NativeBrowser
             menu.Items.Add("Favorites", null, (s, e) => ShowFavorites());
             menu.Items.Add("Settings", null, (s, e) => ShowTools());
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem("IE-like interface") { Checked = ieLike, CheckOnClick = true });
+            ((ToolStripMenuItem)menu.Items[menu.Items.Count - 1]).Click += (s, e) => SetUiStyle(((ToolStripMenuItem)s).Checked, true);
             menu.Items.Add(new ToolStripMenuItem("Show ribbon", null, (s, e) => ribbon.Visible = !ribbon.Visible) { Checked = ribbon.Visible });
             menu.Items.Add(new ToolStripMenuItem("Show favorites bar", null, (s, e) => favBar.Visible = !favBar.Visible) { Checked = favBar.Visible });
             menu.Items.Add(new ToolStripSeparator());
