@@ -80,11 +80,18 @@ namespace QWeb
             return b;
         }
 
+        static Icon LoadBrowserIcon()
+        {
+            using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream("QWeb.Assets.internet-explorer.ico"))
+                return stream == null ? SystemIcons.Application : new Icon(stream);
+        }
+
         QWebView Current { get { int i = tabs.SelectedIndex; return i >= 0 && i < views.Count ? views[i] : null; } }
 
         public MainForm(string[] args)
         {
             Text = "QWeb (QuackWeb)";
+            Icon = LoadBrowserIcon();
             FormBorderStyle = FormBorderStyle.None;
             Padding = new Padding(5);
             BackColor = BrowserRibbon.Navy;
