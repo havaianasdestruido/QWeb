@@ -12,7 +12,7 @@ namespace QWeb.Controls
     {
         readonly TextBox edit = new TextBox();
         string url = "";
-        bool hover, hoverBtn, loading;
+        bool hover, hoverBtn, loading, darkMode;
         public Image Favicon;
 
         public event EventHandler<string> Navigate;
@@ -43,6 +43,11 @@ namespace QWeb.Controls
         }
 
         public bool Loading { get { return loading; } set { loading = value; Invalidate(); } }
+        public bool DarkMode
+        {
+            get { return darkMode; }
+            set { darkMode = value; edit.BackColor = value ? Color.FromArgb(35, 35, 35) : Color.White; edit.ForeColor = value ? Color.FromArgb(240, 240, 240) : Color.Black; Invalidate(); }
+        }
 
         public void ShowEditor()
         {
@@ -96,8 +101,8 @@ namespace QWeb.Controls
             Graphics g = e.Graphics;
             IconPainter.Smooth(g);
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r);
-            Color border = edit.Visible ? Color.FromArgb(61, 123, 173) : hover ? Color.FromArgb(126, 160, 205) : Color.FromArgb(150, 168, 195);
+            using (var b = new SolidBrush(darkMode ? Color.FromArgb(35, 35, 35) : Color.White)) g.FillRectangle(b, r);
+            Color border = darkMode ? (edit.Visible ? Color.FromArgb(80, 130, 180) : hover ? Color.FromArgb(100, 100, 100) : Color.FromArgb(75, 75, 75)) : edit.Visible ? Color.FromArgb(61, 123, 173) : hover ? Color.FromArgb(126, 160, 205) : Color.FromArgb(150, 168, 195);
             using (var pen = new Pen(border)) g.DrawRectangle(pen, r);
 
             var icon = new Rectangle(7, (Height - 16) / 2, 16, 16);
@@ -109,9 +114,9 @@ namespace QWeb.Controls
                 DrawHighlightedUrl(g, tr);
             }
             if (hoverBtn)
-                using (var b = new SolidBrush(Color.FromArgb(222, 234, 250))) g.FillRectangle(b, BtnRect);
-            if (loading) IconPainter.Cross(g, BtnRect, Color.FromArgb(190, 50, 40), 1.8f);
-            else IconPainter.Refresh(g, BtnRect, Color.FromArgb(50, 90, 150));
+                using (var b = new SolidBrush(darkMode ? Color.FromArgb(56, 56, 56) : Color.FromArgb(222, 234, 250))) g.FillRectangle(b, BtnRect);
+            if (loading) IconPainter.Cross(g, BtnRect, Color.FromArgb(225, 100, 90), 1.8f);
+            else IconPainter.Refresh(g, BtnRect, darkMode ? Color.FromArgb(190, 215, 245) : Color.FromArgb(50, 90, 150));
         }
 
         void DrawHighlightedUrl(Graphics g, Rectangle tr)
@@ -128,8 +133,8 @@ namespace QWeb.Controls
             using (var bold = new Font(Font, FontStyle.Bold))
             {
                 int x = tr.Left;
-                Color gray = Color.FromArgb(120, 120, 120);
-                foreach (var part in new[] { Tuple.Create(pre, Font, gray), Tuple.Create(host, bold, Color.Black), Tuple.Create(rest, Font, gray) })
+                Color gray = darkMode ? Color.FromArgb(170, 170, 170) : Color.FromArgb(120, 120, 120);
+                foreach (var part in new[] { Tuple.Create(pre, Font, gray), Tuple.Create(host, bold, darkMode ? Color.FromArgb(242, 242, 242) : Color.Black), Tuple.Create(rest, Font, gray) })
                 {
                     if (part.Item1.Length == 0) continue;
                     var sz = TextRenderer.MeasureText(part.Item1, part.Item2, new Size(int.MaxValue, tr.Height), f);

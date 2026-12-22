@@ -6,9 +6,10 @@ namespace QWeb.Controls
 {
     public sealed class BrowserRibbon : UserControl
     {
-        public static readonly Color Navy = Color.FromArgb(29, 57, 94);
-        static readonly Color Accent = Color.FromArgb(49, 100, 162);
-        static readonly Color Surface = Color.FromArgb(225, 235, 248);
+        public static Color Navy { get; private set; } = Color.FromArgb(29, 57, 94);
+        static Color Accent = Color.FromArgb(49, 100, 162);
+        static Color Surface = Color.FromArgb(225, 235, 248);
+        static bool darkMode;
         public readonly TabPage Home = new TabPage("Home");
         public readonly TabPage Favorites = new TabPage("Favorites");
         public readonly TabPage Settings = new TabPage("Settings");
@@ -18,6 +19,42 @@ namespace QWeb.Controls
         public readonly ToolStripMenuItem CustomizeQuickAccess = new ToolStripMenuItem("Quick access toolbar");
         readonly ToolStripButton minimize = new ToolStripButton("Minimize ribbon");
         bool minimized;
+
+        public static void SetColorMode(bool dark)
+        {
+            darkMode = dark;
+            Navy = dark ? Color.FromArgb(32, 32, 32) : Color.FromArgb(29, 57, 94);
+            Accent = dark ? Color.FromArgb(55, 55, 55) : Color.FromArgb(49, 100, 162);
+            Surface = dark ? Color.FromArgb(38, 38, 38) : Color.FromArgb(225, 235, 248);
+        }
+
+        public void ApplyColorMode()
+        {
+            BackColor = Surface;
+            QuickAccess.BackColor = Surface;
+            QuickAccess.ForeColor = darkMode ? Color.FromArgb(240, 240, 240) : Color.Black;
+            tabs.BackColor = Surface;
+            foreach (TabPage page in tabs.TabPages) page.BackColor = Surface;
+            ApplyControlColors(this);
+            Invalidate(true);
+        }
+
+        static void ApplyControlColors(Control parent)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                if (control is Button button)
+                {
+                    button.BackColor = darkMode ? Color.FromArgb(52, 52, 52) : Color.White;
+                    button.ForeColor = darkMode ? Color.FromArgb(240, 240, 240) : Navy;
+                    button.FlatAppearance.BorderColor = darkMode ? Color.FromArgb(76, 76, 76) : Color.FromArgb(134, 162, 199);
+                    button.FlatAppearance.MouseOverBackColor = darkMode ? Color.FromArgb(67, 67, 67) : Color.FromArgb(197, 218, 244);
+                }
+                else if (control is Label label) { label.ForeColor = darkMode ? Color.FromArgb(215, 215, 215) : Navy; label.BackColor = Surface; }
+                else if (!(control is TabControl)) control.BackColor = Surface;
+                ApplyControlColors(control);
+            }
+        }
 
         public BrowserRibbon()
         {
@@ -107,7 +144,7 @@ namespace QWeb.Controls
         {
             var group = new Panel { Width = 12, Height = 70, Dock = DockStyle.None, BackColor = Surface };
             var commands = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 43, WrapContents = false, BackColor = Surface };
-            var label = new Label { Dock = DockStyle.Bottom, Height = 19, Text = title, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Navy };
+            var label = new Label { Dock = DockStyle.Bottom, Height = 19, Text = title, TextAlign = ContentAlignment.MiddleCenter, ForeColor = darkMode ? Color.FromArgb(215, 215, 215) : Navy };
             group.Controls.Add(commands);
             group.Controls.Add(label);
             var row = page.Controls.Count == 0 ? new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true } : (FlowLayoutPanel)page.Controls[0];
@@ -130,13 +167,13 @@ namespace QWeb.Controls
                 AutoSize = true,
                 Height = 34,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = Navy,
+                BackColor = darkMode ? Color.FromArgb(52, 52, 52) : Color.White,
+                ForeColor = darkMode ? Color.FromArgb(240, 240, 240) : Navy,
                 Margin = new Padding(3, 3, 3, 2),
                 Padding = new Padding(6, 0, 6, 0)
             };
-            button.FlatAppearance.BorderColor = Color.FromArgb(134, 162, 199);
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(197, 218, 244);
+            button.FlatAppearance.BorderColor = darkMode ? Color.FromArgb(76, 76, 76) : Color.FromArgb(134, 162, 199);
+            button.FlatAppearance.MouseOverBackColor = darkMode ? Color.FromArgb(67, 67, 67) : Color.FromArgb(197, 218, 244);
             button.Click += (s, e) => action();
             group.Controls.Add(button);
         }

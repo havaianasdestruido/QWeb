@@ -55,6 +55,7 @@ namespace QWeb
         static readonly string FavFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "favorites.txt");
         static readonly string UiFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "ui-style.txt");
         static readonly string ToolbarIconFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "toolbar-icons.txt");
+        static readonly string ThemeFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "theme.txt");
         static readonly string LegacyProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser");
         enum ShellStyle { IeLike, OldUi, QWeb }
         enum ToolbarIconSet { InternetExplorer, QWeb }
@@ -63,6 +64,7 @@ namespace QWeb
         static readonly Image IeToolsIcon = LoadToolbarIcon("ie-tools.ico");
         ShellStyle shellStyle = ShellStyle.IeLike;
         ToolbarIconSet toolbarIconSet = ToolbarIconSet.InternetExplorer;
+        bool darkMode;
         bool ieLike { get { return shellStyle == ShellStyle.IeLike; } }
         bool oldUi { get { return shellStyle == ShellStyle.OldUi; } }
 
@@ -115,11 +117,13 @@ namespace QWeb
             Font = new Font("Segoe UI", 9f);
             LoadUiStyle();
             LoadToolbarIconSet();
+            LoadTheme();
+            BrowserRibbon.SetColorMode(darkMode);
 
             top.Paint += (s, e) =>
             {
-                Color start = ieLike ? Color.FromArgb(238, 238, 238) : Color.FromArgb(74, 116, 170);
-                Color end = ieLike ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
+                Color start = darkMode ? Color.FromArgb(32, 32, 32) : ieLike ? Color.FromArgb(238, 238, 238) : Color.FromArgb(74, 116, 170);
+                Color end = darkMode ? Color.FromArgb(26, 26, 26) : ieLike ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
                 using (var b = new LinearGradientBrush(top.ClientRectangle, start, end, 90f)) e.Graphics.FillRectangle(b, top.ClientRectangle);
             };
             top.Controls.AddRange(new Control[] { back, fwd, addr, homeBtn, favBtn, toolsBtn, menuBtn, refreshBtn, minimizeBtn, maximizeBtn, closeBtn, dragArea });
@@ -177,6 +181,7 @@ namespace QWeb
             BuildFavBar();
             BuildIEMenu();
             BuildIEToolbar();
+            ApplyDarkMode(false);
             SetUiStyle(shellStyle, false);
             LayoutTop();
             LayoutIE();
@@ -207,7 +212,7 @@ namespace QWeb
             int addressWidth = Math.Min(480, Math.Max(100, (int)(available * 0.72)));
             addr.SetBounds(240, 7, addressWidth, 28);
             dragArea.SetBounds(addr.Right + 4, 0, Math.Max(0, right - 60 - addr.Right - 4), 42);
-            dragArea.ForeColor = Color.White;
+            dragArea.ForeColor = darkMode || !ieLike ? Color.White : Color.FromArgb(60, 60, 60);
             dragArea.TextAlign = ContentAlignment.MiddleCenter;
             dragArea.AutoEllipsis = true;
             if (ieLike) dragArea.SetBounds(8, 0, Math.Max(0, right - 16), 42);
@@ -247,6 +252,73 @@ namespace QWeb
             }
             catch (IOException) { }
             ApplyToolbarIconSet();
+        }
+
+        void LoadTheme()
+        {
+            try { darkMode = File.Exists(ThemeFile) && string.Equals(File.ReadAllText(ThemeFile).Trim(), "dark", StringComparison.OrdinalIgnoreCase); }
+            catch (IOException) { darkMode = false; }
+        }
+
+        void ApplyDarkMode(bool save)
+        {
+            Win32DarkMode.Apply(darkMode);
+            BrowserRibbon.SetColorMode(darkMode);
+            ribbon.ApplyColorMode();
+            back.DarkMode = fwd.DarkMode = homeBtn.DarkMode = favBtn.DarkMode = toolsBtn.DarkMode = darkMode;
+            addr.DarkMode = darkMode;
+            tabs.DarkMode = darkMode;
+            ApplyToolStripTheme(ieMenu);
+            ApplyToolStripTheme(ieToolbar);
+            ApplyToolStripTheme(status);
+            ApplyToolStripTheme(favoritesMenu);
+            ApplyToolStripTheme(toolsMenu);
+            ApplyToolStripTheme(browserMenu);
+            status.BackColor = darkMode ? Color.FromArgb(34, 34, 34) : Color.FromArgb(240, 244, 250);
+            status.ForeColor = darkMode ? Color.FromArgb(235, 235, 235) : Color.Black;
+            statusText.ForeColor = darkMode ? Color.FromArgb(235, 235, 235) : Color.Black;
+            BackColor = darkMode ? Color.FromArgb(24, 24, 24) : BrowserRibbon.Navy;
+            if (save)
+            {
+                try { Directory.CreateDirectory(Path.GetDirectoryName(ThemeFile)); File.WriteAllText(ThemeFile, darkMode ? "dark" : "light"); }
+                catch (IOException) { }
+            }
+            SetUiStyle(shellStyle, false);
+            Invalidate(true);
+        }
+
+        void SetDarkMode(bool value)
+        {
+            darkMode = value;
+            ApplyDarkMode(true);
+        }
+
+        void ApplyToolStripTheme(ToolStrip strip)
+        {
+            if (strip == null) return;
+            Color surface = darkMode ? Color.FromArgb(38, 38, 38) : Color.FromArgb(245, 245, 245);
+            Color text = darkMode ? Color.FromArgb(240, 240, 240) : Color.FromArgb(30, 30, 30);
+            strip.BackColor = surface;
+            strip.ForeColor = text;
+            strip.RenderMode = ToolStripRenderMode.Professional;
+            strip.Renderer = new ToolStripProfessionalRenderer(new ChromeColorTable(darkMode));
+            foreach (ToolStripItem item in strip.Items)
+            {
+                item.BackColor = surface;
+                item.ForeColor = text;
+                if (item is ToolStripDropDownItem dropDown) ApplyToolStripTheme(dropDown.DropDown);
+            }
+        }
+
+        ToolStripMenuItem CreateThemeMenu()
+        {
+            var menu = new ToolStripMenuItem("Theme");
+            var light = new ToolStripMenuItem("Light") { Checked = !darkMode };
+            light.Click += (s, e) => SetDarkMode(false);
+            var dark = new ToolStripMenuItem("Dark") { Checked = darkMode };
+            dark.Click += (s, e) => SetDarkMode(true);
+            menu.DropDownItems.AddRange(new ToolStripItem[] { light, dark });
+            return menu;
         }
 
         void ApplyToolbarIconSet()
@@ -300,16 +372,23 @@ namespace QWeb
             ieToolbar.Visible = useOld;
             favBar.Visible = classicChrome;
             ribbon.Visible = style == ShellStyle.QWeb;
-            tabRow.BackColor = classicChrome ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
-            tabs.BackColor = classicChrome ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
-            favBar.BackColor = classicChrome ? Color.FromArgb(239, 239, 239) : BrowserRibbon.Navy;
-            foreach (Control c in favBar.Controls) if (c is Button b) b.ForeColor = classicChrome ? Color.FromArgb(40, 40, 40) : Color.White;
+            tabRow.BackColor = darkMode ? Color.FromArgb(32, 32, 32) : classicChrome ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
+            tabs.BackColor = tabRow.BackColor;
+            favBar.BackColor = darkMode ? Color.FromArgb(37, 37, 37) : classicChrome ? Color.FromArgb(239, 239, 239) : BrowserRibbon.Navy;
+            foreach (Control c in favBar.Controls) if (c is Button b)
+            {
+                b.BackColor = favBar.BackColor;
+                b.ForeColor = darkMode ? Color.FromArgb(235, 235, 235) : classicChrome ? Color.FromArgb(40, 40, 40) : Color.White;
+                b.FlatAppearance.MouseOverBackColor = darkMode ? Color.FromArgb(55, 55, 55) : classicChrome ? Color.FromArgb(220, 225, 232) : Color.FromArgb(60, 100, 153);
+            }
             foreach (Button b in new[] { minimizeBtn, maximizeBtn, closeBtn })
             {
-                b.BackColor = classicChrome ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
-                b.ForeColor = classicChrome ? Color.FromArgb(35, 35, 35) : Color.White;
-                b.FlatAppearance.MouseOverBackColor = classicChrome ? Color.FromArgb(190, 210, 235) : Color.FromArgb(65, 108, 162);
+                b.BackColor = darkMode ? Color.FromArgb(39, 39, 39) : classicChrome ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
+                b.ForeColor = darkMode ? Color.FromArgb(235, 235, 235) : classicChrome ? Color.FromArgb(35, 35, 35) : Color.White;
+                b.FlatAppearance.MouseOverBackColor = darkMode ? Color.FromArgb(62, 62, 62) : classicChrome ? Color.FromArgb(190, 210, 235) : Color.FromArgb(65, 108, 162);
             }
+            ApplyToolStripTheme(ieMenu);
+            ApplyToolStripTheme(ieToolbar);
             top.Invalidate();
             LayoutTop(); LayoutIE();
             Text = (Current == null || string.IsNullOrEmpty(Current.DocumentTitle) ? "Internet Explorer" : Current.DocumentTitle) + (useIE ? " - IE-like" : useOld ? " - Old UI" : " - QWeb");
@@ -381,6 +460,7 @@ namespace QWeb
             tools.DropDownItems.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateToolbarIconMenu());
+            tools.DropDownItems.Add(CreateThemeMenu());
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateAdBlockMenu());
             tools.DropDownItems.Add(CreatePrivacyMenu());
@@ -731,6 +811,7 @@ namespace QWeb
                 string url = f[1];
                 menu.Items.Add(f[0], null, (s, e) => Open(url));
             }
+            ApplyToolStripTheme(menu);
             menu.Show(favBtn, new Point(0, favBtn.Height));
         }
 
@@ -742,6 +823,7 @@ namespace QWeb
             menu.Items.Add("Old UI", null, (s, e) => SetUiStyle(ShellStyle.OldUi, true));
             menu.Items.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
             menu.Items.Add(CreateToolbarIconMenu());
+            menu.Items.Add(CreateThemeMenu());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(CreateAdBlockMenu());
             menu.Items.Add(CreatePrivacyMenu());
@@ -751,6 +833,7 @@ namespace QWeb
             menu.Items.Add("Reset zoom", null, (s, e) => { if (Current != null) Current.ZoomFactor = 1f; });
             menu.Items.Add("View source", null, (s, e) => ViewSource());
             menu.Items.Add("About", null, (s, e) => ShowAbout());
+            ApplyToolStripTheme(menu);
             menu.Show(toolsBtn, new Point(0, toolsBtn.Height));
         }
 
@@ -769,6 +852,7 @@ namespace QWeb
             menu.Items.Add(new ToolStripMenuItem("Show favorites bar", null, (s, e) => favBar.Visible = !favBar.Visible) { Checked = favBar.Visible });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Close window", null, (s, e) => Close());
+            ApplyToolStripTheme(menu);
             menu.Show(menuBtn, new Point(0, menuBtn.Height));
         }
 

@@ -20,6 +20,7 @@ namespace QWeb.Controls
         public readonly List<TabItem> Tabs = new List<TabItem>();
         int selected = -1, hoverTab = -1;
         bool hoverClose, hoverNew;
+        public bool DarkMode;
         readonly Timer loadingTimer = new Timer { Interval = 40 };
         int loadingAngle;
 
@@ -115,7 +116,7 @@ namespace QWeb.Controls
         {
             Graphics g = e.Graphics;
             IconPainter.Smooth(g);
-            Color border = Color.FromArgb(143, 167, 201);
+            Color border = DarkMode ? Color.FromArgb(66, 66, 66) : Color.FromArgb(143, 167, 201);
             for (int pass = 0; pass < 2; pass++)
             {
                 for (int i = 0; i < Tabs.Count; i++)
@@ -125,19 +126,19 @@ namespace QWeb.Controls
                     Rectangle r = TabRect(i);
                     using (var path = TabPath(r))
                     {
-                        Color c1 = sel ? Color.White : (i == hoverTab ? Color.FromArgb(240, 246, 253) : Color.FromArgb(222, 233, 247));
-                        Color c2 = sel ? Color.FromArgb(250, 252, 255) : (i == hoverTab ? Color.FromArgb(214, 228, 247) : Color.FromArgb(196, 212, 236));
+                        Color c1 = DarkMode ? sel ? Color.FromArgb(45, 45, 45) : i == hoverTab ? Color.FromArgb(55, 55, 55) : Color.FromArgb(38, 38, 38) : sel ? Color.White : (i == hoverTab ? Color.FromArgb(240, 246, 253) : Color.FromArgb(222, 233, 247));
+                        Color c2 = DarkMode ? sel ? Color.FromArgb(45, 45, 45) : i == hoverTab ? Color.FromArgb(47, 47, 47) : Color.FromArgb(32, 32, 32) : sel ? Color.FromArgb(250, 252, 255) : (i == hoverTab ? Color.FromArgb(214, 228, 247) : Color.FromArgb(196, 212, 236));
                         using (var b = new LinearGradientBrush(r, c1, c2, 90f)) g.FillPath(b, path);
                         using (var pen = new Pen(border)) g.DrawPath(pen, path);
                     }
                     if (sel)
-                        using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r.Left + 1, r.Bottom - 1, r.Width - 1, 2);
+                        using (var b = new SolidBrush(DarkMode ? Color.FromArgb(45, 45, 45) : Color.White)) g.FillRectangle(b, r.Left + 1, r.Bottom - 1, r.Width - 1, 2);
 
                     int x = r.Left + 8;
                     var icon = new Rectangle(x, r.Top + (r.Height - 16) / 2 + 1, 16, 16);
                     if (Tabs[i].Loading)
                     {
-                        using (var pen = new Pen(Color.FromArgb(55, 115, 185), 2f))
+                        using (var pen = new Pen(DarkMode ? Color.FromArgb(120, 170, 220) : Color.FromArgb(55, 115, 185), 2f))
                             g.DrawArc(pen, Rectangle.Inflate(icon, -2, -2), loadingAngle, 260);
                     }
                     else if (Tabs[i].Icon != null) g.DrawImage(Tabs[i].Icon, icon);
@@ -145,7 +146,7 @@ namespace QWeb.Controls
                     x += 21;
                     var tr = new Rectangle(x, r.Top, r.Right - x - 22, r.Height);
                     string t = Tabs[i].Loading ? "Connecting…" : Tabs[i].Title;
-                    TextRenderer.DrawText(g, t, Font, tr, sel ? Color.Black : Color.FromArgb(60, 60, 60),
+                    TextRenderer.DrawText(g, t, Font, tr, DarkMode ? sel ? Color.FromArgb(245, 245, 245) : Color.FromArgb(190, 190, 190) : sel ? Color.Black : Color.FromArgb(60, 60, 60),
                         TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.Left);
                     if (sel || i == hoverTab)
                     {
@@ -159,15 +160,15 @@ namespace QWeb.Controls
             Rectangle nr = NewRect();
             using (var path = TabPath(nr))
             {
-                using (var b = new LinearGradientBrush(nr, hoverNew ? Color.FromArgb(240, 246, 253) : Color.FromArgb(228, 237, 249), Color.FromArgb(204, 220, 242), 90f)) g.FillPath(b, path);
+                using (var b = new LinearGradientBrush(nr, DarkMode ? hoverNew ? Color.FromArgb(55, 55, 55) : Color.FromArgb(42, 42, 42) : hoverNew ? Color.FromArgb(240, 246, 253) : Color.FromArgb(228, 237, 249), DarkMode ? Color.FromArgb(34, 34, 34) : Color.FromArgb(204, 220, 242), 90f)) g.FillPath(b, path);
                 using (var pen = new Pen(Color.FromArgb(170, 190, 218))) g.DrawPath(pen, path);
             }
-            IconPainter.Plus(g, nr, Color.FromArgb(90, 105, 130));
+            IconPainter.Plus(g, nr, DarkMode ? Color.FromArgb(210, 210, 210) : Color.FromArgb(90, 105, 130));
             using (var pen = new Pen(border)) g.DrawLine(pen, 0, Height - 1, Width, Height - 1);
             if (selected >= 0 && selected < Tabs.Count)
             {
                 Rectangle r = TabRect(selected);
-                using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r.Left + 1, Height - 1, r.Width - 1, 1);
+                using (var b = new SolidBrush(DarkMode ? Color.FromArgb(45, 45, 45) : Color.White)) g.FillRectangle(b, r.Left + 1, Height - 1, r.Width - 1, 1);
             }
         }
 
