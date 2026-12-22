@@ -90,7 +90,7 @@ namespace QWeb
 
         static Icon LoadBrowserIcon()
         {
-            using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream("QWeb.Assets.internet-explorer.ico"))
+            using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream("QWeb.Assets.qweb-planet.ico"))
                 return stream == null ? SystemIcons.Application : new Icon(stream);
         }
 
