@@ -32,6 +32,7 @@
     <EmbeddedResource Include="Browsing\BrowserDom.Network.js" />
     <EmbeddedResource Include="Browsing\BrowserDom.Platform.js" />
     <EmbeddedResource Include="Browsing\BrowserDom.Messaging.js" />
+    <EmbeddedResource Include="Assets\*.ico" />
   </ItemGroup>
 
 </Project>
