@@ -2,6 +2,10 @@
 
 .NET Framework 4.6.2 browser. IE11-style chrome. Every DOM element becomes a real Win32 control.
 
+My original intent with this project if to write a browser from scratch and make it be able to daily drive modern, Web 3.0 websites, even on low-end hardware on EOL systems.
+
+In other words, my play is to make this behave like Chrome on Windows 7 and use less than half a gigabyte of RAM. <!-- half a gigabyte of Dedotated Wam -->
+
 Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\QWeb\bin\x64\Release\QWeb.exe`. Try `about:test`.
 
 ## Layout
