@@ -1,8 +1,0 @@
-! NativeBrowser basic network list; syntax compatible with common ABP filters
-||doubleclick.net^
-||googlesyndication.com^
-||googleadservices.com^
-||adservice.google.com^
-||amazon-adsystem.com^
-||adnxs.com^
-||adsrvr.org^

@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net462</TargetFramework>
-    <RootNamespace>NativeBrowser.Filtering</RootNamespace>
-    <AssemblyName>NativeBrowser.Filtering</AssemblyName>
-    <LangVersion>7.3</LangVersion>
-    <Platforms>AnyCPU;ARM64;x64;x86</Platforms>
-  </PropertyGroup>
-</Project>

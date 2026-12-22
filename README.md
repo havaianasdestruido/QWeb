@@ -1,15 +1,15 @@
-# NativeBrowser
+# QWeb (QuackWeb)
 
 .NET Framework 4.6.2 browser. IE11-style chrome. Every DOM element becomes a real Win32 control.
 
-Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\NativeBrowser\bin\Release\NativeBrowser.exe`. Try `about:test`.
+Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\QWeb\bin\x64\Release\QWeb.exe`. Try `about:test`.
 
 ## Layout
-- `NativeBrowser.Core` (C#): DOM, tolerant HTML parser, CSS parser, cascade (UA sheet, hints, specificity, `var()`, shorthands, `@media` width).
-- `NativeBrowser` (C#): chrome, networking, history, renderer.
-  - `Rendering/NativeRenderer*.cs`: block, inline, table layout -> controls.
-  - `Browsing/NativeWebView.cs`: load pipeline, history, scrolling, zoom, images, favicons, form submit.
-  - `Browsing/ScriptRuntime.cs`: per-document Jint runtime, timers, modules and requests.
+- `QWeb.DOM.Duckling` (C#): DOM, tolerant HTML parser, CSS parser, cascade (UA sheet, hints, specificity, `var()`, shorthands, `@media` width).
+- `QWeb` (C#): chrome, networking, history, renderer.
+  - `Rendering/RenderingDuckling*.cs`: block, inline, table layout -> controls.
+  - `Browsing/QWebView.cs`: load pipeline, history, scrolling, zoom, images, favicons, form submit.
+  - `Browsing/JsDuckling.cs`: per-document Jint runtime, timers, modules and requests.
   - `Browsing/BrowserDom.js`: JavaScript DOM and event bindings.
 
 ## JavaScript
@@ -19,7 +19,7 @@ The DOM bindings support element creation, text and HTML changes, attributes, cl
 inline styles, basic selectors, events, form values, timers and basic fetch responses.
 Console output goes to the debugger trace.
 
-Run the automated runtime checks with `dotnet run --project tests/NativeBrowser.Tests -c Release`.
+Run the automated runtime checks with `dotnet run --project tests/QWeb.Tests -c Release`.
 
 The browser API is incomplete. Script execution follows the completed HTML parse,
 and async script ordering, selectors, fetch options and DOM behavior cover a subset
@@ -54,10 +54,10 @@ Cookie policy is configurable under **Tools → Privacy and data**: allow all co
 - Native windows are heavy. Cap: 6000 controls per page, then truncation notice.
 - No SVG/WebP images. No multipart upload.
 - Not DPI-aware.
-# NativeBrowser filtering
+# QWeb filtering
 
-`NativeBrowser.Filtering` provides the shared ABP-style network rule parser and matcher. `NativeBrowser.AdBlock` owns the browser preset, saved lists, custom rules, and asynchronous updates. The browser checks image, stylesheet, script, and XHR requests before fetching them. The FilterCheck C++/CLI console app uses the same managed engine; launch it without arguments for its URL dialog or pass a URL for a console result.
+`QWeb.Filtering` provides the shared ABP-style network rule parser and matcher. `QWeb.AdBlock` owns the browser preset, saved lists, custom rules, and asynchronous updates. The browser checks image, stylesheet, script, and XHR requests before fetching them. The QWeb.FilterCheck C++/CLI console app uses the same managed engine; launch it without arguments for its URL dialog or pass a URL for a console result.
 
-The default Basic, Balanced, and Strict presets use [EasyList](https://easylist.to/easylist/easylist.txt), [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt), and [Fanboy's Annoyance List](https://secure.fanboy.co.nz/fanboy-annoyance.txt), respectively. Lists and settings are stored under `%LOCALAPPDATA%\NativeBrowser\filters`.
+The default Basic, Balanced, and Strict presets use [EasyList](https://easylist.to/easylist/easylist.txt), [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt), and [Fanboy's Annoyance List](https://secure.fanboy.co.nz/fanboy-annoyance.txt), respectively. Lists and settings are stored under `%LOCALAPPDATA%\QWeb\filters`.
 
 This is a network-filtering foundation, not full uBlock Origin parity. It currently skips cosmetic filters, HTML filters, scriptlets, redirects, CSP/header modifiers, and advanced dynamic-firewall rules. Unsupported rule options are ignored when a list is loaded. The native checker reports against the same loaded rules as the browser.
