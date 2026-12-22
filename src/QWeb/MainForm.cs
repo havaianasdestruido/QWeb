@@ -54,9 +54,15 @@ namespace QWeb
         readonly List<string[]> favorites = new List<string[]>();
         static readonly string FavFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "favorites.txt");
         static readonly string UiFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "ui-style.txt");
+        static readonly string ToolbarIconFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "toolbar-icons.txt");
         static readonly string LegacyProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser");
         enum ShellStyle { IeLike, OldUi, QWeb }
+        enum ToolbarIconSet { InternetExplorer, QWeb }
+        static readonly Image IeHomeIcon = LoadToolbarIcon("ie-home.ico");
+        static readonly Image IeFavoritesIcon = LoadToolbarIcon("ie-favorites.ico");
+        static readonly Image IeToolsIcon = LoadToolbarIcon("ie-tools.ico");
         ShellStyle shellStyle = ShellStyle.IeLike;
+        ToolbarIconSet toolbarIconSet = ToolbarIconSet.InternetExplorer;
         bool ieLike { get { return shellStyle == ShellStyle.IeLike; } }
         bool oldUi { get { return shellStyle == ShellStyle.OldUi; } }
 
@@ -86,6 +92,13 @@ namespace QWeb
                 return stream == null ? SystemIcons.Application : new Icon(stream);
         }
 
+        static Image LoadToolbarIcon(string fileName)
+        {
+            using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream("QWeb.Assets." + fileName))
+            using (Icon icon = stream == null ? null : new Icon(stream))
+                return icon == null ? null : icon.ToBitmap();
+        }
+
         QWebView Current { get { int i = tabs.SelectedIndex; return i >= 0 && i < views.Count ? views[i] : null; } }
 
         public MainForm(string[] args)
@@ -101,6 +114,7 @@ namespace QWeb
             KeyPreview = true;
             Font = new Font("Segoe UI", 9f);
             LoadUiStyle();
+            LoadToolbarIconSet();
 
             top.Paint += (s, e) =>
             {
@@ -224,6 +238,48 @@ namespace QWeb
             catch (IOException) { shellStyle = ShellStyle.IeLike; }
         }
 
+        void LoadToolbarIconSet()
+        {
+            try
+            {
+                if (File.Exists(ToolbarIconFile) && string.Equals(File.ReadAllText(ToolbarIconFile).Trim(), "qweb", StringComparison.OrdinalIgnoreCase))
+                    toolbarIconSet = ToolbarIconSet.QWeb;
+            }
+            catch (IOException) { }
+            ApplyToolbarIconSet();
+        }
+
+        void ApplyToolbarIconSet()
+        {
+            bool useInternetExplorer = toolbarIconSet == ToolbarIconSet.InternetExplorer;
+            homeBtn.Image = useInternetExplorer ? IeHomeIcon : null;
+            favBtn.Image = useInternetExplorer ? IeFavoritesIcon : null;
+            toolsBtn.Image = useInternetExplorer ? IeToolsIcon : null;
+            homeBtn.Invalidate(); favBtn.Invalidate(); toolsBtn.Invalidate();
+        }
+
+        void SetToolbarIconSet(ToolbarIconSet value, bool save)
+        {
+            toolbarIconSet = value;
+            ApplyToolbarIconSet();
+            if (save)
+            {
+                try { Directory.CreateDirectory(Path.GetDirectoryName(ToolbarIconFile)); File.WriteAllText(ToolbarIconFile, value == ToolbarIconSet.InternetExplorer ? "ie" : "qweb"); }
+                catch (IOException) { }
+            }
+        }
+
+        ToolStripMenuItem CreateToolbarIconMenu()
+        {
+            var menu = new ToolStripMenuItem("Toolbar icons");
+            var ie = new ToolStripMenuItem("Internet Explorer icons") { Checked = toolbarIconSet == ToolbarIconSet.InternetExplorer };
+            ie.Click += (s, e) => SetToolbarIconSet(ToolbarIconSet.InternetExplorer, true);
+            var qweb = new ToolStripMenuItem("QWeb vector icons") { Checked = toolbarIconSet == ToolbarIconSet.QWeb };
+            qweb.Click += (s, e) => SetToolbarIconSet(ToolbarIconSet.QWeb, true);
+            menu.DropDownItems.AddRange(new ToolStripItem[] { ie, qweb });
+            return menu;
+        }
+
         void SetUiStyle(ShellStyle style, bool save)
         {
             shellStyle = style;
@@ -323,6 +379,8 @@ namespace QWeb
             tools.DropDownItems.Add("IE-like", null, (s, e) => SetUiStyle(ShellStyle.IeLike, true));
             tools.DropDownItems.Add("Old UI", null, (s, e) => SetUiStyle(ShellStyle.OldUi, true));
             tools.DropDownItems.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
+            tools.DropDownItems.Add(new ToolStripSeparator());
+            tools.DropDownItems.Add(CreateToolbarIconMenu());
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateAdBlockMenu());
             tools.DropDownItems.Add(CreatePrivacyMenu());
@@ -683,6 +741,7 @@ namespace QWeb
             menu.Items.Add("IE-like", null, (s, e) => SetUiStyle(ShellStyle.IeLike, true));
             menu.Items.Add("Old UI", null, (s, e) => SetUiStyle(ShellStyle.OldUi, true));
             menu.Items.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
+            menu.Items.Add(CreateToolbarIconMenu());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(CreateAdBlockMenu());
             menu.Items.Add(CreatePrivacyMenu());

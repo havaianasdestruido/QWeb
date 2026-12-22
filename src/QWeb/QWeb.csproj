@@ -33,6 +33,9 @@
     <EmbeddedResource Include="Browsing\BrowserDom.Platform.js" />
     <EmbeddedResource Include="Browsing\BrowserDom.Messaging.js" />
     <EmbeddedResource Include="Assets\internet-explorer.ico" />
+    <EmbeddedResource Include="Assets\ie-home.ico" />
+    <EmbeddedResource Include="Assets\ie-favorites.ico" />
+    <EmbeddedResource Include="Assets\ie-tools.ico" />
   </ItemGroup>
 
 </Project>
