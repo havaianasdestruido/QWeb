@@ -627,7 +627,7 @@ namespace QWeb
 
         void ShowAbout()
         {
-            MessageBox.Show(this, "QWeb (QuackWeb)\r\nDOM Duckling: QWeb.DOM.Duckling\r\nRendering Duckling: RenderingDuckling\r\nEvery DOM element is rendered as a real Win32 control.\r\nNo JavaScript engine.", "About QWeb");
+            MessageBox.Show(this, "QWeb (QuackWeb)\r\nDOM Duckling: QWeb.DOM.Duckling\r\nRendering Duckling: RenderingDuckling\r\nJS Duckling: Jint\r\nEvery DOM element is rendered as a real Win32 control.", "About QWeb");
         }
 
         void AddFavorite()

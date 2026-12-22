@@ -9,7 +9,7 @@ Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack)
 - `QWeb` (C#): chrome, networking, history, renderer.
   - `Rendering/RenderingDuckling*.cs`: block, inline, table layout -> controls.
   - `Browsing/QWebView.cs`: load pipeline, history, scrolling, zoom, images, favicons, form submit.
-  - `Browsing/JsDuckling.cs`: per-document Jint runtime, timers, modules and requests.
+  - `Browsing/JsDuckling.cs`: JS Duckling, powered by Jint, with per-document runtimes, timers, modules and requests.
   - `Browsing/BrowserDom.js`: JavaScript DOM and event bindings.
 
 ## JavaScript

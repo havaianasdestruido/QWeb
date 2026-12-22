@@ -60,7 +60,7 @@ h1{font-size:34px;font-weight:normal;color:#1c5aa6;margin-bottom:6px}
 <a href='https://text.npr.org/'>NPR text</a>
 <a href='https://lite.duckduckgo.com/lite/'>DuckDuckGo Lite</a>
 </div>
-<p style='color:#889;margin-top:30px'>No JavaScript engine: pages are rendered from HTML + CSS only.</p>
+<p style='color:#889;margin-top:30px'>JavaScript runs through the JS Duckling powered by Jint.</p>
 </div></body></html>";
 
         const string Test = @"<html><head><title>Native control test page</title>
