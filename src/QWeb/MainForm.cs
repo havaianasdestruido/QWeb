@@ -56,6 +56,7 @@ namespace QWeb
         static readonly string UiFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "ui-style.txt");
         static readonly string ToolbarIconFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "toolbar-icons.txt");
         static readonly string ThemeFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "theme.txt");
+        static readonly string BackgroundFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "background-notifications.txt");
         static readonly string LegacyProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser");
         enum ShellStyle { IeLike, OldUi, QWeb }
         enum ToolbarIconSet { InternetExplorer, QWeb }
@@ -65,6 +66,11 @@ namespace QWeb
         ShellStyle shellStyle = ShellStyle.IeLike;
         ToolbarIconSet toolbarIconSet = ToolbarIconSet.InternetExplorer;
         bool darkMode;
+        bool runInBackground = true;
+        int notificationCheckMinutes = 5;
+        readonly NotifyIcon tray = new NotifyIcon();
+        readonly System.Windows.Forms.Timer notificationPollTimer = new System.Windows.Forms.Timer();
+        bool exiting;
         bool ieLike { get { return shellStyle == ShellStyle.IeLike; } }
         bool oldUi { get { return shellStyle == ShellStyle.OldUi; } }
 
@@ -186,7 +192,12 @@ namespace QWeb
             LayoutTop();
             LayoutIE();
             Application.AddMessageFilter(this);
-            FormClosed += (s, e) => { Application.RemoveMessageFilter(this); captionTips.Dispose(); };
+            FormClosed += (s, e) => { Application.RemoveMessageFilter(this); captionTips.Dispose(); tray.Visible = false; tray.Dispose(); notificationPollTimer.Dispose(); };
+            LoadBackgroundSettings();
+            SetupTray();
+            notificationPollTimer.Tick += (s, e) => PollNotificationChecks();
+            ApplyBackgroundSettings(false);
+            FormClosing += MainForm_FormClosing;
 
             if (args.Length == 0) NewTab(Home);
             else foreach (string a in args) NewTab(a);
@@ -464,6 +475,7 @@ namespace QWeb
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateAdBlockMenu());
             tools.DropDownItems.Add(CreatePrivacyMenu());
+            tools.DropDownItems.Add(CreateNotificationsMenu());
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add("About", null, (s, e) => ShowAbout());
             var help = new ToolStripMenuItem("Help"); help.DropDownItems.Add("About QWeb", null, (s, e) => ShowAbout());
@@ -647,6 +659,8 @@ namespace QWeb
             v.FaviconChanged += (s, e) => { item.Icon = v.Favicon; tabs.Invalidate(); if (Current == v) SyncChrome(); };
             v.ZoomChanged += (s, e) => { if (Current == v) SyncChrome(); };
             v.NewWindowRequested += (s, u) => NewTab(u.OriginalString);
+            v.NotificationRequested += (s, n) => { try { NotificationPresenter.Show(tray, n); } catch (Exception ex) { BrowserLog.Write("notification", "Show failed", ex); } };
+            v.RequestNotificationPermission = origin => HandleNotificationPermissionRequest(origin);
             host.Controls.Add(v);
             views.Add(v);
             tabs.Tabs.Add(item);
@@ -827,6 +841,7 @@ namespace QWeb
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(CreateAdBlockMenu());
             menu.Items.Add(CreatePrivacyMenu());
+            menu.Items.Add(CreateNotificationsMenu());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Zoom in", null, (s, e) => Zoom(0.1f));
             menu.Items.Add("Zoom out", null, (s, e) => Zoom(-0.1f));
@@ -835,6 +850,131 @@ namespace QWeb
             menu.Items.Add("About", null, (s, e) => ShowAbout());
             ApplyToolStripTheme(menu);
             menu.Show(toolsBtn, new Point(0, toolsBtn.Height));
+        }
+
+        void LoadBackgroundSettings()
+        {
+            try
+            {
+                if (!File.Exists(BackgroundFile)) return;
+                foreach (string line in File.ReadAllLines(BackgroundFile))
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string key = line.Substring(0, eq).Trim();
+                    string value = line.Substring(eq + 1).Trim();
+                    if (key == "runInBackground") runInBackground = value == "1";
+                    else if (key == "checkMinutes") { int m; if (int.TryParse(value, out m)) notificationCheckMinutes = m; }
+                }
+            }
+            catch (IOException) { }
+        }
+
+        void SaveBackgroundSettings()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(BackgroundFile));
+                File.WriteAllLines(BackgroundFile, new[] { "runInBackground=" + (runInBackground ? "1" : "0"), "checkMinutes=" + notificationCheckMinutes });
+            }
+            catch (IOException) { }
+        }
+
+        void SetupTray()
+        {
+            tray.Icon = Icon;
+            tray.Text = "QWeb";
+            tray.Visible = false;
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Open QWeb", null, (s, e) => RestoreFromTray());
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Exit", null, (s, e) => ExitFromTray());
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += (s, e) => RestoreFromTray();
+            tray.BalloonTipClicked += (s, e) => RestoreFromTray();
+        }
+
+        void RestoreFromTray()
+        {
+            Show();
+            ShowInTaskbar = true;
+            WindowState = WindowState == FormWindowState.Minimized ? FormWindowState.Normal : WindowState;
+            Activate();
+        }
+
+        void ExitFromTray()
+        {
+            exiting = true;
+            tray.Visible = false;
+            Close();
+        }
+
+        void MainForm_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (exiting || !runInBackground || e.CloseReason == CloseReason.WindowsShutDown) return;
+            e.Cancel = true;
+            tray.Visible = true;
+            ShowInTaskbar = false;
+            Hide();
+        }
+
+        void ApplyBackgroundSettings(bool save)
+        {
+            notificationPollTimer.Stop();
+            if (notificationCheckMinutes > 0)
+            {
+                notificationPollTimer.Interval = Math.Max(1, notificationCheckMinutes) * 60 * 1000;
+                notificationPollTimer.Start();
+            }
+            if (!Visible && runInBackground) tray.Visible = true;
+            if (save) SaveBackgroundSettings();
+        }
+
+        void PollNotificationChecks()
+        {
+            if (notificationCheckMinutes <= 0) return;
+            foreach (var v in views.ToArray())
+            {
+                try { v.PollNotifications(); }
+                catch (Exception ex) { BrowserLog.Write("notification", "Poll failed", ex); }
+            }
+        }
+
+        string HandleNotificationPermissionRequest(string origin)
+        {
+            if (InvokeRequired) return (string)Invoke(new Func<string>(() => HandleNotificationPermissionRequest(origin)));
+            string current = NotificationPermissionStore.Get(origin);
+            if (current != "default") return current;
+            var result = MessageBox.Show(this,
+                "Allow " + origin + " to show desktop notifications?",
+                "Website Notification", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            string decision = result == DialogResult.Yes ? "granted" : "denied";
+            try { NotificationPermissionStore.Set(origin, decision); }
+            catch (Exception ex) { BrowserLog.Write("notification", "Could not save permission", ex); }
+            return decision;
+        }
+
+        ToolStripMenuItem CreateNotificationsMenu()
+        {
+            var menu = new ToolStripMenuItem("Website notifications");
+            var bg = new ToolStripMenuItem("Run in background (keep checking when closed)") { Checked = runInBackground };
+            bg.Click += (s, e) => { runInBackground = !runInBackground; ApplyBackgroundSettings(true); };
+            menu.DropDownItems.Add(bg);
+            menu.DropDownItems.Add(new ToolStripSeparator());
+            var freq = new ToolStripMenuItem("Check frequency");
+            int[] options = new[] { 0, 1, 5, 10, 15, 30 };
+            foreach (int minutes in options)
+            {
+                int m = minutes;
+                string label = m == 0 ? "Off" : m + " minute" + (m == 1 ? "" : "s");
+                var item = new ToolStripMenuItem(label) { Checked = notificationCheckMinutes == m };
+                item.Click += (s, e) => { notificationCheckMinutes = m; ApplyBackgroundSettings(true); };
+                freq.DropDownItems.Add(item);
+            }
+            menu.DropDownItems.Add(freq);
+            string mode = NotificationPresenter.UseLegacyBalloon ? "Windows XP/Vista/7 balloon" : "Windows 8+ toast";
+            menu.DropDownItems.Add(new ToolStripMenuItem("Delivery: " + mode) { Enabled = false });
+            return menu;
         }
 
         void ShowBrowserMenu()
