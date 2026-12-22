@@ -29,6 +29,8 @@ namespace QWeb.Browsing
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         readonly Uri baseUri;
         readonly Action<Uri> navigate;
+        readonly Action<BrowserNotificationEventArgs> notification;
+        readonly Func<string, string> requestNotificationPermission;
         static readonly Dictionary<string, Dictionary<string, string>> storage =
             new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         bool active;
@@ -36,9 +38,12 @@ namespace QWeb.Browsing
 
         public JsDuckling(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null,
             Action titleChanged = null, Action<Uri> navigate = null, Func<DomElement, Rectangle> geometry = null,
-            Func<Size> viewport = null)
+            Func<Size> viewport = null, Action<BrowserNotificationEventArgs> notification = null,
+            Func<string, string> requestNotificationPermission = null)
         {
             this.navigate = navigate;
+            this.notification = notification;
+            this.requestNotificationPermission = requestNotificationPermission;
             dom = new ScriptDom(document, form, changed, focus, titleChanged, geometry);
             baseUri = document.BaseUri ?? new Uri("about:blank");
             engine = new JavaScriptEngine(baseUri, LoadModuleAsync);
@@ -73,6 +78,14 @@ namespace QWeb.Browsing
                 binaryRequests.Add(id);
                 Fetch(id, url, method, body);
             }));
+            engine.SetValue("__notificationPermission", new Func<string, string>(GetNotificationPermission));
+            engine.SetValue("__requestNotificationPermission", new Func<string, string>(RequestNotificationPermission));
+            engine.SetValue("__notificationShow", new Action<int, string, string, string>((id, title, body, tag) =>
+            {
+                var message = new BrowserNotificationEventArgs(baseUri.GetLeftPart(UriPartial.Authority), title, body, tag);
+                this.notification?.Invoke(message);
+            }));
+            engine.SetValue("__notificationClose", new Action<int>(id => { }));
             string[] browserDomModules =
             {
                 "BrowserDom.js",
@@ -91,11 +104,32 @@ namespace QWeb.Browsing
             }
         }
 
+        string GetNotificationPermission(string origin)
+        {
+            if (baseUri.Scheme != Uri.UriSchemeHttps && !string.Equals(baseUri.Host, "localhost", StringComparison.OrdinalIgnoreCase)) return "denied";
+            return NotificationPermissionStore.Get(origin);
+        }
+
+        string RequestNotificationPermission(string origin)
+        {
+            string current = GetNotificationPermission(origin);
+            if (current != "default") return current;
+            if (baseUri.Scheme != Uri.UriSchemeHttps && !string.Equals(baseUri.Host, "localhost", StringComparison.OrdinalIgnoreCase)) return "denied";
+            return requestNotificationPermission == null ? "denied" : requestNotificationPermission(origin);
+        }
+
         public void Activate()
         {
             active = true;
             pump.Start();
             foreach (Timer timer in timers.Values) timer.Start();
+        }
+
+        public void PollNotifications()
+        {
+            if (!active) return;
+            try { engine.Invoke("__pollNotifications"); }
+            catch (Exception ex) { BrowserLog.Write("javascript", "Notification poll failed", ex); }
         }
 
         public void Deactivate()

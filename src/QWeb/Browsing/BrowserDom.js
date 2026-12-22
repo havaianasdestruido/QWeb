@@ -605,3 +605,55 @@ window.getComputedStyle = function(el) {
             __call("style", el.__id, String(name).replace(/[A-Z]/g, c => "-" + c.toLowerCase()))
     });
 };
+(function(){
+    var notificationId = 0;
+    function permission() {
+        try { return __notificationPermission(String(location.origin || "")); }
+        catch (e) { return "denied"; }
+    }
+    function Notification(title, options) {
+        EventTarget.call(this);
+        options = options || {};
+        this.__title = String(title == null ? "" : title);
+        this.__body = String(options.body == null ? "" : options.body);
+        this.__tag = String(options.tag == null ? "" : options.tag);
+        this.__icon = String(options.icon == null ? "" : options.icon);
+        this.__data = options.data;
+        this.onclick = null; this.onclose = null; this.onerror = null; this.onshow = null;
+        this.__closed = false;
+        var self = this;
+        var p = permission();
+        if (p !== "granted") {
+            setTimeout(function(){ var ev = new Event("error"); self.dispatchEvent(ev); if (typeof self.onerror === "function") self.onerror(ev); }, 0);
+            return;
+        }
+        notificationId++;
+        this.__nid = notificationId;
+        try { __notificationShow(this.__nid, this.__title, this.__body, this.__tag); } catch (e) {}
+        setTimeout(function(){
+            if (self.__closed) return;
+            var ev = new Event("show"); self.dispatchEvent(ev); if (typeof self.onshow === "function") self.onshow(ev);
+        }, 0);
+    }
+    Notification.prototype = Object.create(EventTarget.prototype);
+    Notification.prototype.constructor = Notification;
+    Notification.prototype.close = function(){
+        if (this.__closed) return;
+        this.__closed = true;
+        try { if (this.__nid) __notificationClose(this.__nid); } catch (e) {}
+        var ev = new Event("close"); this.dispatchEvent(ev); if (typeof this.onclose === "function") this.onclose(ev);
+    };
+    Object.defineProperty(Notification, "permission", { get: function(){ return permission(); }, configurable: true, enumerable: true });
+    Notification.requestPermission = function(cb) {
+        var p = "denied";
+        try { p = __requestNotificationPermission(String(location.origin || "")); } catch (e) { p = "denied"; }
+        try { if (typeof cb === "function") cb(p); } catch (e) {}
+        return Promise.resolve(p);
+    };
+    Notification.maxActions = 0;
+    window.Notification = Notification;
+
+    window.__pollNotifications = function() {
+        try { window.dispatchEvent(new Event("qweb:notificationpoll")); } catch (e) {}
+    };
+})();

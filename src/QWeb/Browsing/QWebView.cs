@@ -88,6 +88,8 @@ namespace QWeb.Browsing
         public event EventHandler<Uri> NewWindowRequested;
         public event EventHandler FaviconChanged;
         public event EventHandler ZoomChanged;
+        public event EventHandler<BrowserNotificationEventArgs> NotificationRequested;
+        public Func<string, string> RequestNotificationPermission { get; set; }
 
         public QWebView()
         {
@@ -572,7 +574,9 @@ namespace QWeb.Browsing
                     Rectangle rect = renderer == null || page != p ? Rectangle.Empty : renderer.GetElementBounds(el);
                     if (!rect.IsEmpty) rect.Offset(AutoScrollPosition.X, AutoScrollPosition.Y);
                     return Rectangle.Round(new RectangleF(rect.X / zoom, rect.Y / zoom, rect.Width / zoom, rect.Height / zoom));
-                }, () => new Size(Math.Max(1, (int)(ClientSize.Width / zoom)), Math.Max(1, (int)(ClientSize.Height / zoom))));
+                }, () => new Size(Math.Max(1, (int)(ClientSize.Width / zoom)), Math.Max(1, (int)(ClientSize.Height / zoom))),
+                n => NotificationRequested?.Invoke(this, n),
+                origin => RequestNotificationPermission == null ? "denied" : RequestNotificationPermission(origin));
                 scriptPages.Add(p);
                 p.Runtime.Activate();
                 RunScripts(p);
@@ -737,6 +741,11 @@ namespace QWeb.Browsing
                 case Keys.End: AutoScrollPosition = new Point(0, 1000000); e.Handled = true; break;
             }
             base.OnKeyDown(e);
+        }
+
+        public void PollNotifications()
+        {
+            foreach (var p in scriptPages.ToArray()) p.Runtime?.PollNotifications();
         }
     }
 }
