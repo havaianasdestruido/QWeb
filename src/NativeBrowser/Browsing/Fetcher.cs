@@ -44,7 +44,6 @@ namespace NativeBrowser.Browsing
     public static class Fetcher
     {
         public const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) NativeBrowser/1.0";
-        static readonly CookieContainer Cookies = new CookieContainer();
         const int MaxBytes = 40 * 1024 * 1024;
 
         static Fetcher()
@@ -232,7 +231,10 @@ namespace NativeBrowser.Browsing
             var wr = (HttpWebRequest)WebRequest.Create(req.Uri);
             wr.Method = req.Method;
             wr.UserAgent = UserAgent;
-            wr.CookieContainer = Cookies;
+            Uri pageUri = req.PageUri ?? (req.ResourceKind == ResourceKind.Document ? req.Uri : req.Referrer ?? req.Uri);
+            CookieContainer cookies = BrowserCookies.ForRequest(req.Uri, pageUri);
+            bool persistCookies = BrowserCookies.IsPersistent(cookies);
+            wr.CookieContainer = cookies;
             wr.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             wr.AllowAutoRedirect = true;
             wr.MaximumAutomaticRedirections = 12;
@@ -276,6 +278,7 @@ namespace NativeBrowser.Browsing
                 using (Stream rs = resp.GetResponseStream())
                 using (var ms = new MemoryStream())
                 {
+                    if (resp.Headers[HttpResponseHeader.SetCookie] != null) BrowserCookies.Capture(resp.ResponseUri, persistCookies);
                     var buf = new byte[16384];
                     int n;
                     var progressClock = System.Diagnostics.Stopwatch.StartNew();

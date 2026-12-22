@@ -196,6 +196,8 @@ namespace NativeBrowser.Browsing
 
         public void Navigate(NavRequest req)
         {
+            req.ResourceKind = ResourceKind.Document;
+            req.PageUri = req.Uri;
             refreshHops = 0;
             if (page != null && req.Method == "GET" && req.Body == null && !string.IsNullOrEmpty(req.Uri.Fragment) && SameDocument(req.Uri, page.FinalUri))
             {
