@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <RootNamespace>QWeb.JS.Duckling</RootNamespace>
+    <AssemblyName>QWeb.JS.Duckling</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+    <Platforms>AnyCPU;ARM64;x64;x86</Platforms>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.18.2" />
+  </ItemGroup>
+</Project>
