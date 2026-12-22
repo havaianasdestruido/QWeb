@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Timer = System.Windows.Forms.Timer;
+using NativeBrowser.Filtering;
 
 namespace NativeBrowser.Browsing
 {
@@ -250,6 +251,8 @@ namespace NativeBrowser.Browsing
                 Uri = uri,
                 Method = method,
                 Referrer = baseUri,
+                PageUri = baseUri,
+                ResourceKind = ResourceKind.XmlHttpRequest,
                 Body = body.Length == 0 ? null : Encoding.UTF8.GetBytes(body),
                 ContentType = "text/plain;charset=UTF-8",
                 Progress = binaryRequests.Contains(id) ? (Action<long, long, int>)((loaded, total, status) =>

@@ -8,6 +8,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using NativeBrowser.AdBlock;
+using NativeBrowser.Filtering;
 
 namespace NativeBrowser
 {
@@ -298,9 +300,70 @@ namespace NativeBrowser
             tools.DropDownItems.Add(toggle);
             tools.DropDownItems.Add("Current NativeBrowser interface", null, (s, e) => SetUiStyle(false, true));
             tools.DropDownItems.Add(new ToolStripSeparator());
+            tools.DropDownItems.Add(CreateAdBlockMenu());
+            tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add("About", null, (s, e) => ShowAbout());
             var help = new ToolStripMenuItem("Help"); help.DropDownItems.Add("About NativeBrowser", null, (s, e) => ShowAbout());
             ieMenu.Items.AddRange(new ToolStripItem[] { file, edit, view, fav, tools, help });
+        }
+
+        ToolStripMenuItem CreateAdBlockMenu()
+        {
+            var adBlock = new ToolStripMenuItem("Ad blocker");
+            var enabled = new ToolStripMenuItem("Enabled") { Checked = AdBlockService.Shared.Enabled, CheckOnClick = true };
+            enabled.CheckedChanged += (s, e) => AdBlockService.Shared.Enabled = enabled.Checked;
+            adBlock.DropDownItems.Add(enabled);
+            var preset = new ToolStripMenuItem("Preset");
+            foreach (FilterPreset value in new[] { FilterPreset.Off, FilterPreset.Basic, FilterPreset.Balanced, FilterPreset.Strict })
+            {
+                var item = new ToolStripMenuItem(value.ToString()) { Checked = AdBlockService.Shared.Engine.Preset == value, CheckOnClick = true };
+                item.Click += (s, e) => AdBlockService.Shared.SetPreset(value);
+                preset.DropDownItems.Add(item);
+            }
+            adBlock.DropDownItems.Add(preset);
+            adBlock.DropDownItems.Add("Add filter list URL...", null, (s, e) => AddFilterList());
+            adBlock.DropDownItems.Add("Add custom rule...", null, (s, e) => AddCustomFilter());
+            return adBlock;
+        }
+
+        void AddCustomFilter()
+        {
+            string rule = Prompt("Enter an ABP/uBlock network rule:", "Add filter rule", "||ads.example^");
+            if (!string.IsNullOrWhiteSpace(rule) && !AdBlockService.Shared.AddCustomRule(rule))
+                MessageBox.Show(this, "That rule is not a supported network filter.", "Invalid filter rule", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        void AddFilterList()
+        {
+            string address = Prompt("Enter a filter list URL:", "Add filter list", "https://easylist.to/easylist/easylist.txt");
+            Uri uri;
+            if (!Uri.TryCreate(address, UriKind.Absolute, out uri) || (uri.Scheme != "https" && uri.Scheme != "http")) return;
+            try
+            {
+                var client = new System.Net.WebClient();
+                client.DownloadStringCompleted += (s, e) =>
+                {
+                    if (e.Error != null) { MessageBox.Show(this, e.Error.Message, "Filter list download failed", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+                    int count = AdBlockService.Shared.AddList(uri.Host, e.Result);
+                    MessageBox.Show(this, "Loaded " + count + " network rules from " + uri.Host + ".", "Filter list loaded");
+                };
+                client.DownloadStringAsync(uri);
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Filter list download failed", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        static string Prompt(string message, string title, string initial)
+        {
+            using (var form = new Form { Text = title, Width = 520, Height = 150, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false })
+            using (var label = new Label { Text = message, Left = 12, Top = 12, Width = 480 })
+            using (var input = new TextBox { Text = initial, Left = 12, Top = 38, Width = 480 })
+            using (var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Left = 332, Top = 72, Width = 75 })
+            using (var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Left = 417, Top = 72, Width = 75 })
+            {
+                form.Controls.AddRange(new Control[] { label, input, ok, cancel });
+                form.AcceptButton = ok; form.CancelButton = cancel;
+                return form.ShowDialog() == DialogResult.OK ? input.Text : "";
+            }
         }
 
         void CaptionMouseDown(object sender, MouseEventArgs e)
@@ -521,6 +584,8 @@ namespace NativeBrowser
             ClearMenu(menu);
             menu.Items.Add(new ToolStripMenuItem("IE-like interface") { Checked = ieLike, CheckOnClick = true });
             ((ToolStripMenuItem)menu.Items[0]).Click += (s, e) => SetUiStyle(((ToolStripMenuItem)s).Checked, true);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(CreateAdBlockMenu());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Zoom in", null, (s, e) => Zoom(0.1f));
             menu.Items.Add("Zoom out", null, (s, e) => Zoom(-0.1f));

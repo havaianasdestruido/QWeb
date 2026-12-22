@@ -11,6 +11,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using NativeBrowser.AdBlock;
+using NativeBrowser.Filtering;
 
 namespace NativeBrowser.Browsing
 {
@@ -23,6 +25,8 @@ namespace NativeBrowser.Browsing
         public Uri Referrer;
         public IDictionary<string, string> Headers;
         public Action<long, long, int> Progress;
+        public Uri PageUri;
+        public ResourceKind ResourceKind = ResourceKind.Other;
     }
 
     public sealed class FetchResult
@@ -64,6 +68,15 @@ namespace NativeBrowser.Browsing
         public static FetchResult Fetch(NavRequest req, CancellationToken ct)
         {
             Uri uri = req.Uri;
+            if ((uri.Scheme == "http" || uri.Scheme == "https") && req.ResourceKind != ResourceKind.Document)
+            {
+                FilterDecision decision = AdBlockService.Shared.Check(uri, req.PageUri ?? req.Referrer, req.ResourceKind);
+                if (decision.IsBlocked)
+                {
+                    BrowserLog.Write("filter", "Blocked " + uri + " kind=" + req.ResourceKind + " rule=" + decision.Rule + " list=" + decision.List);
+                    throw new WebException("Blocked by NativeBrowser filter: " + decision.Rule + " [" + decision.List + "]", WebExceptionStatus.RequestCanceled);
+                }
+            }
             switch (uri.Scheme)
             {
                 case "about":

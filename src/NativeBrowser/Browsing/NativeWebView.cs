@@ -12,6 +12,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using NativeBrowser.Filtering;
 
 namespace NativeBrowser.Browsing
 {
@@ -484,7 +485,7 @@ namespace NativeBrowser.Browsing
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     linked.CancelAfter(15000);
-                    FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, linked.Token);
+                    FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer, PageUri = referrer, ResourceKind = ResourceKind.Stylesheet }, linked.Token);
                     if (r.Status >= 400) { BrowserLog.Write("stylesheet", "HTTP " + r.Status + " " + u); return null; }
                     return new CssSource { Text = Fetcher.Decode(r.Data, r.Charset), Base = r.FinalUri };
                 }
@@ -499,7 +500,7 @@ namespace NativeBrowser.Browsing
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     linked.CancelAfter(15000);
-                    FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, linked.Token);
+                    FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer, PageUri = referrer, ResourceKind = ResourceKind.Script }, linked.Token);
                     return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), Deferred = deferred, ModuleUrl = module ? u.AbsoluteUri : null };
                 }
             }

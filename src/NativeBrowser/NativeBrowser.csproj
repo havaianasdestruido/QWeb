@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NativeBrowser.Core\NativeBrowser.Core.csproj" />
+    <ProjectReference Include="..\NativeBrowser.Filtering\NativeBrowser.Filtering.csproj" />
+    <ProjectReference Include="..\NativeBrowser.AdBlock\NativeBrowser.AdBlock.csproj" />
   </ItemGroup>
 
   <ItemGroup>

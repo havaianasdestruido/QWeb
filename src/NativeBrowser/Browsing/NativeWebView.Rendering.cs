@@ -10,6 +10,7 @@ using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using NativeBrowser.Filtering;
 
 namespace NativeBrowser.Browsing
 {
@@ -124,7 +125,7 @@ namespace NativeBrowser.Browsing
                         await imgSem.WaitAsync(token);
                         try
                         {
-                            FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, token);
+                            FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer, PageUri = referrer, ResourceKind = ResourceKind.Image }, token);
                             result = DecodeImage(r.Data);
                         }
                         finally { imgSem.Release(); }
