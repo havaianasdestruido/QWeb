@@ -46,7 +46,6 @@ namespace QWeb.Controls
     {
         bool hover, down;
         public Glyph Glyph;
-        public Image Image;
 
         public IconButton()
         {
@@ -72,13 +71,6 @@ namespace QWeb.Controls
                 using (var pen = new Pen(Color.FromArgb(150, 175, 210))) g.DrawRectangle(pen, r);
             }
             var rc = new RectangleF(0, 0, Width, Height);
-            if (Image != null)
-            {
-                var icon = new Rectangle(4, 4, Math.Max(1, Width - 8), Math.Max(1, Height - 8));
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(Image, icon);
-                return;
-            }
             switch (Glyph)
             {
                 case Glyph.Home: IconPainter.Home(g, rc, Color.FromArgb(50, 90, 150)); break;

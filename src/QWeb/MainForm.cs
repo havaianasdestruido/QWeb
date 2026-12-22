@@ -23,9 +23,9 @@ namespace QWeb
         readonly TabStrip tabs = new TabStrip();
         readonly BrowserRibbon ribbon = new BrowserRibbon();
         FlowLayoutPanel favoriteCommands;
-        readonly IconButton homeBtn = new IconButton { Glyph = Glyph.Home, Image = LoadShellIcon("ie-home.ico") };
-        readonly IconButton favBtn = new IconButton { Glyph = Glyph.Star, Image = LoadShellIcon("ie-favorites.ico") };
-        readonly IconButton toolsBtn = new IconButton { Glyph = Glyph.Gear, Image = LoadShellIcon("ie-settings.ico") };
+        readonly IconButton homeBtn = new IconButton { Glyph = Glyph.Home };
+        readonly IconButton favBtn = new IconButton { Glyph = Glyph.Star };
+        readonly IconButton toolsBtn = new IconButton { Glyph = Glyph.Gear };
         readonly Panel top = new Panel { Height = 42, Dock = DockStyle.Top };
         readonly MenuStrip ieMenu = new MenuStrip { Dock = DockStyle.Top, Visible = false, BackColor = Color.FromArgb(245, 245, 245) };
         readonly ToolStrip ieToolbar = new ToolStrip { Dock = DockStyle.Top, Visible = false, GripStyle = ToolStripGripStyle.Hidden, Height = 38, Padding = new Padding(4, 3, 4, 3), BackColor = Color.FromArgb(245, 245, 245) };
@@ -59,16 +59,6 @@ namespace QWeb
         ShellStyle shellStyle = ShellStyle.IeLike;
         bool ieLike { get { return shellStyle == ShellStyle.IeLike; } }
         bool oldUi { get { return shellStyle == ShellStyle.OldUi; } }
-
-        static Image LoadShellIcon(string fileName)
-        {
-            string resource = "QWeb.Assets." + fileName;
-            using (Stream stream = typeof(MainForm).Assembly.GetManifestResourceStream(resource))
-            {
-                if (stream == null) return null;
-                using (Image image = Image.FromStream(stream)) return new Bitmap(image);
-            }
-        }
 
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
