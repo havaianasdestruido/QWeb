@@ -231,7 +231,7 @@ namespace QWeb
                 {
                     string saved = File.ReadAllText(UiFile).Trim();
                     shellStyle = string.Equals(saved, "current", StringComparison.OrdinalIgnoreCase) || string.Equals(saved, "qweb", StringComparison.OrdinalIgnoreCase) ? ShellStyle.QWeb :
-                        string.Equals(saved, "old-ui", StringComparison.OrdinalIgnoreCase) || string.Equals(saved, "ie-like", StringComparison.OrdinalIgnoreCase) ? ShellStyle.OldUi : ShellStyle.IeLike;
+                        string.Equals(saved, "old-ui", StringComparison.OrdinalIgnoreCase) ? ShellStyle.OldUi : ShellStyle.IeLike;
                 }
                 else shellStyle = ShellStyle.IeLike;
             }
