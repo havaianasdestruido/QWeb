@@ -26,6 +26,10 @@ and async script ordering, selectors, fetch options and DOM behavior cover a sub
 of the web platform. Canvas, workers, service workers, WebAssembly and many other
 browser APIs remain unimplemented.
 
+## Cookies and backups
+
+Cookie policy is configurable under **Tools → Privacy and data**: allow all cookies (including third-party cookies), allow first-party cookies only, or block cookies. Cookies and the policy persist in the local QWeb profile. The privacy menu exports/restores a QWeb JSON backup containing cookies, policy, and favorites. It also imports and exports Netscape `cookies.txt`, which can be produced by other browsers or cookie export tools.
+
 ## DOM -> Win32
 | HTML | Control |
 |---|---|

@@ -301,6 +301,7 @@ namespace NativeBrowser
             tools.DropDownItems.Add("Current NativeBrowser interface", null, (s, e) => SetUiStyle(false, true));
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateAdBlockMenu());
+            tools.DropDownItems.Add(CreatePrivacyMenu());
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add("About", null, (s, e) => ShowAbout());
             var help = new ToolStripMenuItem("Help"); help.DropDownItems.Add("About NativeBrowser", null, (s, e) => ShowAbout());
@@ -324,6 +325,72 @@ namespace NativeBrowser
             adBlock.DropDownItems.Add("Add filter list URL...", null, (s, e) => AddFilterList());
             adBlock.DropDownItems.Add("Add custom rule...", null, (s, e) => AddCustomFilter());
             return adBlock;
+        }
+
+        ToolStripMenuItem CreatePrivacyMenu()
+        {
+            var privacy = new ToolStripMenuItem("Privacy and data");
+            var cookies = new ToolStripMenuItem("Cookie policy");
+            foreach (CookiePolicy policy in new[] { CookiePolicy.AllowAll, CookiePolicy.FirstPartyOnly, CookiePolicy.BlockAll })
+            {
+                string label = policy == CookiePolicy.AllowAll ? "Allow all cookies (including third-party)" :
+                    policy == CookiePolicy.FirstPartyOnly ? "Allow first-party cookies only" : "Block cookies (do not send or store)";
+                var item = new ToolStripMenuItem(label) { Checked = BrowserDataBackup.Policy == policy, CheckOnClick = true };
+                item.Click += (s, e) => BrowserDataBackup.SetPolicy(policy);
+                cookies.DropDownItems.Add(item);
+            }
+            privacy.DropDownItems.Add(cookies);
+            privacy.DropDownItems.Add(new ToolStripSeparator());
+            privacy.DropDownItems.Add("Export QWeb backup...", null, (s, e) => ExportBackup());
+            privacy.DropDownItems.Add("Restore QWeb backup...", null, (s, e) => RestoreBackup());
+            privacy.DropDownItems.Add("Import cookies from another browser...", null, (s, e) => ImportCookies());
+            privacy.DropDownItems.Add("Export cookies (Netscape format)...", null, (s, e) => ExportCookies());
+            privacy.DropDownItems.Add("Clear stored cookies...", null, (s, e) => ClearCookies());
+            return privacy;
+        }
+
+        void ExportBackup()
+        {
+            using (var dialog = new SaveFileDialog { Filter = "QWeb backup (*.qweb-backup.json)|*.qweb-backup.json|JSON files (*.json)|*.json", FileName = "qweb-backup.json" })
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    try { BrowserDataBackup.Export(dialog.FileName, favorites); MessageBox.Show(this, "Cookies, cookie policy, and favorites were backed up.", "Backup complete"); }
+                    catch (Exception ex) { MessageBox.Show(this, ex.Message, "Backup failed", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void RestoreBackup()
+        {
+            using (var dialog = new OpenFileDialog { Filter = "QWeb backup (*.qweb-backup.json;*.json)|*.qweb-backup.json;*.json|All files (*.*)|*.*" })
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    try
+                    {
+                        BrowserBackup backup = BrowserDataBackup.Import(dialog.FileName);
+                        favorites.Clear(); favorites.AddRange(backup.Favorites.Where(x => x != null && x.Length >= 2).Select(x => new[] { x[0], x[1] }));
+                        SaveFavorites(); BuildFavBar();
+                        MessageBox.Show(this, "Restored " + backup.Cookies.Count + " cookies and " + favorites.Count + " favorites.", "Restore complete");
+                    }
+                    catch (Exception ex) { MessageBox.Show(this, ex.Message, "Restore failed", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void ImportCookies()
+        {
+            using (var dialog = new OpenFileDialog { Filter = "Netscape cookies.txt (*.txt)|*.txt|All files (*.*)|*.*" })
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    try { int count = BrowserDataBackup.ImportNetscape(dialog.FileName); MessageBox.Show(this, "Imported " + count + " cookies.", "Import complete"); }
+                    catch (Exception ex) { MessageBox.Show(this, ex.Message, "Cookie import failed", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void ExportCookies()
+        {
+            using (var dialog = new SaveFileDialog { Filter = "Netscape cookies.txt (*.txt)|*.txt", FileName = "cookies.txt" })
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    try { File.WriteAllText(dialog.FileName, BrowserDataBackup.ExportNetscape()); MessageBox.Show(this, "Cookies exported in Netscape cookies.txt format.", "Export complete"); }
+                    catch (Exception ex) { MessageBox.Show(this, ex.Message, "Cookie export failed", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+
+        void ClearCookies()
+        {
+            if (MessageBox.Show(this, "Delete all cookies stored by QWeb?", "Clear cookies", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                BrowserDataBackup.ClearCookies();
         }
 
         void AddCustomFilter()
@@ -586,6 +653,7 @@ namespace NativeBrowser
             ((ToolStripMenuItem)menu.Items[0]).Click += (s, e) => SetUiStyle(((ToolStripMenuItem)s).Checked, true);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(CreateAdBlockMenu());
+            menu.Items.Add(CreatePrivacyMenu());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Zoom in", null, (s, e) => Zoom(0.1f));
             menu.Items.Add("Zoom out", null, (s, e) => Zoom(-0.1f));
