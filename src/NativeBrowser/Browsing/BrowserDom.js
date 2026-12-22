@@ -354,6 +354,7 @@ class Document extends Node {
     get currentScript() { return this.__id === 0 ? __currentScript : null; }
     get readyState() { return __readyState; }
     get activeElement() { return __active || this.body; }
+    get scripts() { return this.getElementsByTagName("script"); }
     get documentElement() { return __wrap(__call(this.__id === 0 ? "html" : "docHtml", this.__id)); }
     get head() { return __wrap(__call(this.__id === 0 ? "head" : "docHead", this.__id)); }
     get body() { return __wrap(__call(this.__id === 0 ? "body" : "docBody", this.__id)); }

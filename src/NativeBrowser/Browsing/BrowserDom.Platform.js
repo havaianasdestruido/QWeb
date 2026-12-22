@@ -1,4 +1,6 @@
 window.navigator = { userAgent: __userAgent, appVersion: __userAgent.replace(/^Mozilla\//, ""), platform: "Win32", language: "en-US", languages: ["en-US"], onLine: true };
+window.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1040, colorDepth: 24, pixelDepth: 24,
+    orientation: { type: "landscape-primary", angle: 0 } };
 function __urlParts(value) {
     let match = String(value).match(/^([a-z][a-z\d+.-]*:)(?:\/\/([^/?#]*))?([^?#]*)(\?[^#]*)?(#.*)?$/i);
     if (!match) throw new TypeError("Invalid URL");
@@ -68,6 +70,26 @@ window.location = {
     replace(value) { this.href = value; },
     reload() { __navigate(__location); },
     toString() { return this.href; }
+};
+var __historyEntries = [{ state: null, url: __location }], __historyIndex = 0;
+window.history = {
+    get length() { return __historyEntries.length; },
+    get state() { return __historyEntries[__historyIndex].state; },
+    pushState(state, unused, url) {
+        let next = url == null ? __location : new URL(String(url), __location).href;
+        if (new URL(next).origin !== new URL(__location).origin) throw new DOMException("History state URL must be same-origin", "SecurityError");
+        __historyEntries.splice(++__historyIndex);
+        __historyEntries.push({ state, url: next });
+        __location = next;
+    },
+    replaceState(state, unused, url) {
+        let next = url == null ? __location : new URL(String(url), __location).href;
+        if (new URL(next).origin !== new URL(__location).origin) throw new DOMException("History state URL must be same-origin", "SecurityError");
+        __historyEntries[__historyIndex] = { state, url: next };
+        __location = next;
+    },
+    go(delta) { let index = Math.max(0, Math.min(__historyEntries.length - 1, __historyIndex + (Number(delta) || 0))); if (index !== __historyIndex) { __historyIndex = index; __location = __historyEntries[index].url; window.dispatchEvent(new Event("popstate")); } },
+    back() { this.go(-1); }, forward() { this.go(1); }
 };
 for (let key of ["protocol", "host", "hostname", "port", "pathname", "search", "hash", "origin"])
     Object.defineProperty(window.location, key, {get() { return new URL(__location)[key]; }});
