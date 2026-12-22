@@ -1,5 +1,5 @@
-using Jint;
 using QWeb.DOM.Duckling;
+using QWeb.JS.Duckling;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -16,10 +16,9 @@ namespace QWeb.Browsing
 {
     sealed class JsDuckling : IDisposable
     {
-        readonly Engine engine;
+        readonly JavaScriptEngine engine;
         readonly Dictionary<int, Timer> timers = new Dictionary<int, Timer>();
         readonly ScriptDom dom;
-        readonly ScriptModules modules;
         readonly Timer pump = new Timer { Interval = 30 };
         Action pollModule;
         readonly Dictionary<int, Task<FetchResult>> requests = new Dictionary<int, Task<FetchResult>>();
@@ -42,15 +41,10 @@ namespace QWeb.Browsing
             this.navigate = navigate;
             dom = new ScriptDom(document, form, changed, focus, titleChanged, geometry);
             baseUri = document.BaseUri ?? new Uri("about:blank");
-            modules = new ScriptModules(baseUri);
-            engine = new Engine(options =>
-            {
-                options.TimeoutInterval(TimeSpan.FromSeconds(2));
-                options.EnableModules(modules);
-            });
+            engine = new JavaScriptEngine(baseUri, LoadModuleAsync);
             pump.Tick += (s, e) =>
             {
-                try { engine.Advanced.ProcessTasks(); pollModule?.Invoke(); CompleteProgress(); CompleteRequests(); CompleteScripts(); }
+                try { engine.ProcessTasks(); pollModule?.Invoke(); CompleteProgress(); CompleteRequests(); CompleteScripts(); }
                 catch (Exception ex) { BrowserLog.Write("javascript-pump", "Task pump failed", ex); }
             };
             engine.SetValue("__dom", new Func<string, int, string, string, string>(dom.Call));
@@ -114,9 +108,10 @@ namespace QWeb.Browsing
         public void Execute(string source)
         {
             try { engine.Execute(source); }
-            catch (Jint.Runtime.JavaScriptException ex)
+            catch (Exception ex)
             {
-                string error = ex.GetJavaScriptErrorString();
+                string error = JavaScriptEngine.JavaScriptError(ex);
+                if (error == null) { BrowserLog.Write("javascript", "Script execution failed", ex); return; }
                 BrowserLog.Write("javascript", error);
                 var loc = System.Text.RegularExpressions.Regex.Match(error, @"<anonymous>:(\d+):(\d+)");
                 if (loc.Success && int.TryParse(loc.Groups[1].Value, out int line) && int.TryParse(loc.Groups[2].Value, out int column))
@@ -129,7 +124,6 @@ namespace QWeb.Browsing
                     }
                 }
             }
-            catch (Exception ex) { BrowserLog.Write("javascript", "Script execution failed", ex); }
         }
 
         public bool Dispatch(DomElement element, string type, bool bubbles = true, bool cancelable = true)
@@ -137,7 +131,7 @@ namespace QWeb.Browsing
             if (!active) return true;
             // Resolve through the same node IDs used by the JavaScript wrappers.
             int id = dom.NodeId(element);
-            try { return engine.Invoke("__dispatch", id, type, bubbles, cancelable).AsBoolean(); }
+            try { return engine.InvokeBoolean("__dispatch", id, type, bubbles, cancelable); }
             catch (Exception ex) { BrowserLog.Write("javascript-event", "Event dispatch failed: " + type, ex); return true; }
         }
 
@@ -157,8 +151,8 @@ namespace QWeb.Browsing
         {
             try
             {
-                modules.Add(url, source);
-                var operation = engine.Modules.StartImport(url);
+                engine.AddModule(url, source);
+                var operation = engine.StartImport(url);
                 pollModule = () =>
                 {
                     if (!operation.IsCompleted) return;
@@ -173,6 +167,17 @@ namespace QWeb.Browsing
             {
                 BrowserLog.Write("javascript-module", "Module load failed " + url, ex);
                 completed();
+            }
+        }
+
+        async Task<string> LoadModuleAsync(Uri uri, CancellationToken cancellationToken)
+        {
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                linked.CancelAfter(15000);
+                FetchResult result = await Fetcher.FetchAsync(new NavRequest { Uri = uri, Referrer = baseUri }, linked.Token);
+                if (result.Status >= 400) throw new InvalidOperationException("Module request failed.");
+                return Fetcher.Decode(result.Data, result.Charset);
             }
         }
 

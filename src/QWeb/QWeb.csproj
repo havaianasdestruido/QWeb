@@ -22,12 +22,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\QWeb.DOM.Duckling\QWeb.DOM.Duckling.csproj" />
+    <ProjectReference Include="..\QWeb.JS.Duckling\QWeb.JS.Duckling.csproj" />
     <ProjectReference Include="..\QWeb.Filtering\QWeb.Filtering.csproj" />
     <ProjectReference Include="..\QWeb.AdBlock\QWeb.AdBlock.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Jint" Version="4.18.2" />
     <EmbeddedResource Include="Browsing\BrowserDom.js" />
     <EmbeddedResource Include="Browsing\BrowserDom.Network.js" />
     <EmbeddedResource Include="Browsing\BrowserDom.Platform.js" />
