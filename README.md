@@ -50,3 +50,10 @@ browser APIs remain unimplemented.
 - Native windows are heavy. Cap: 6000 controls per page, then truncation notice.
 - No SVG/WebP images. No multipart upload.
 - Not DPI-aware.
+# NativeBrowser filtering
+
+`NativeBrowser.Filtering` provides the shared ABP-style network rule parser and matcher. `NativeBrowser.AdBlock` owns the browser preset, saved lists, custom rules, and asynchronous updates. The browser checks image, stylesheet, script, and XHR requests before fetching them. The FilterCheck C++/CLI console app uses the same managed engine; launch it without arguments for its URL dialog or pass a URL for a console result.
+
+The default Basic, Balanced, and Strict presets use [EasyList](https://easylist.to/easylist/easylist.txt), [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt), and [Fanboy's Annoyance List](https://secure.fanboy.co.nz/fanboy-annoyance.txt), respectively. Lists and settings are stored under `%LOCALAPPDATA%\NativeBrowser\filters`.
+
+This is a network-filtering foundation, not full uBlock Origin parity. It currently skips cosmetic filters, HTML filters, scriptlets, redirects, CSP/header modifiers, and advanced dynamic-firewall rules. Unsupported rule options are ignored when a list is loaded. The native checker reports against the same loaded rules as the browser.
