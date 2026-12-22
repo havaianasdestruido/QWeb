@@ -3,7 +3,6 @@ using NativeBrowser.Core;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -51,10 +50,10 @@ namespace NativeBrowser.Browsing
             pump.Tick += (s, e) =>
             {
                 try { engine.Advanced.ProcessTasks(); pollModule?.Invoke(); CompleteProgress(); CompleteRequests(); CompleteScripts(); }
-                catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
+                catch (Exception ex) { BrowserLog.Write("javascript-pump", "Task pump failed", ex); }
             };
             engine.SetValue("__dom", new Func<string, int, string, string, string>(dom.Call));
-            engine.SetValue("__log", new Action<string>(s => Trace.WriteLine("[JavaScript] " + s)));
+            engine.SetValue("__log", new Action<string>(s => BrowserLog.Write("javascript-console", s)));
             engine.SetValue("__schedule", new Action<int, int, bool>(Schedule));
             engine.SetValue("__cancel", new Action<int>(Cancel));
             engine.SetValue("__resolve", new Func<string, string>(Resolve));
@@ -117,7 +116,7 @@ namespace NativeBrowser.Browsing
             catch (Jint.Runtime.JavaScriptException ex)
             {
                 string error = ex.GetJavaScriptErrorString();
-                Trace.WriteLine("[JavaScript] " + error);
+                BrowserLog.Write("javascript", error);
                 var loc = System.Text.RegularExpressions.Regex.Match(error, @"<anonymous>:(\d+):(\d+)");
                 if (loc.Success && int.TryParse(loc.Groups[1].Value, out int line) && int.TryParse(loc.Groups[2].Value, out int column))
                 {
@@ -125,11 +124,11 @@ namespace NativeBrowser.Browsing
                     if (line > 0 && line <= lines.Length)
                     {
                         string text = lines[line - 1]; int start = Math.Max(0, column - 100);
-                        if (start < text.Length) Trace.WriteLine("[Script context] " + text.Substring(start, Math.Min(180, text.Length - start)));
+                        if (start < text.Length) BrowserLog.Write("javascript", "Source location " + line + ":" + column);
                     }
                 }
             }
-            catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
+            catch (Exception ex) { BrowserLog.Write("javascript", "Script execution failed", ex); }
         }
 
         public bool Dispatch(DomElement element, string type, bool bubbles = true, bool cancelable = true)
@@ -138,7 +137,7 @@ namespace NativeBrowser.Browsing
             // Resolve through the same node IDs used by the JavaScript wrappers.
             int id = dom.NodeId(element);
             try { return engine.Invoke("__dispatch", id, type, bubbles, cancelable).AsBoolean(); }
-            catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); return true; }
+            catch (Exception ex) { BrowserLog.Write("javascript-event", "Event dispatch failed: " + type, ex); return true; }
         }
 
         public void Ready()
@@ -164,14 +163,14 @@ namespace NativeBrowser.Browsing
                     if (!operation.IsCompleted) return;
                     pollModule = null;
                     try { operation.GetResult(); }
-                    catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
+                    catch (Exception ex) { BrowserLog.Write("javascript-module", "Module evaluation failed " + url, ex); }
                     completed();
                 };
                 pollModule();
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("[JavaScript] " + ex.Message);
+                BrowserLog.Write("javascript-module", "Module load failed " + url, ex);
                 completed();
             }
         }
@@ -184,7 +183,7 @@ namespace NativeBrowser.Browsing
             {
                 if (!repeat) Cancel(id);
                 try { engine.Invoke("__tick", id, repeat); }
-                catch (Exception ex) { Trace.WriteLine("[JavaScript] " + ex.Message); }
+                catch (Exception ex) { BrowserLog.Write("javascript-timer", "Timer callback failed", ex); }
             };
             if (active) timer.Start();
         }
@@ -295,7 +294,7 @@ namespace NativeBrowser.Browsing
                         engine.Invoke("__scriptDone", id, true);
                     }
                 }
-                catch (Exception ex) { Trace.WriteLine("[Script] " + ex.Message); engine.Invoke("__scriptDone", id, false); }
+                catch (Exception ex) { BrowserLog.Write("javascript-resource", "Dynamic script failed", ex); engine.Invoke("__scriptDone", id, false); }
             }
         }
 
@@ -313,8 +312,9 @@ namespace NativeBrowser.Browsing
                         engine.Invoke("__fetchBinaryDone", id, result.Status, Convert.ToBase64String(result.Data), result.FinalUri.AbsoluteUri);
                     else engine.Invoke("__fetchDone", id, result.Status, Fetcher.Decode(result.Data, result.Charset), result.FinalUri.AbsoluteUri);
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    BrowserLog.Write("javascript-fetch", "Fetch failed", ex);
                     if (binaryRequests.Remove(id)) engine.Invoke("__fetchBinaryDone", id, 0, "", "");
                     else engine.Invoke("__fetchDone", id, 0, "", "");
                 }

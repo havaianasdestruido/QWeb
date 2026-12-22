@@ -1,4 +1,4 @@
-using NativeBrowser.Core;
+﻿using NativeBrowser.Core;
 using NativeBrowser.Rendering;
 using System;
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ namespace NativeBrowser.Browsing
     /// The "WebBrowser control" of this project: fetches a document, parses HTML/CSS (C# core),
     /// then converts the DOM into native Win32 controls hosted inside this scrollable panel.
     /// </summary>
-    public sealed class NativeWebView : Panel
+    public sealed partial class NativeWebView : Panel
     {
         sealed class CssSource { public string Text; public Uri Base; }
         sealed class ScriptSource { public string Text; public bool Deferred; public string ModuleUrl; }
@@ -263,6 +263,8 @@ namespace NativeBrowser.Browsing
 
         async Task LoadAsync(NavRequest req, int kind, HistoryItem target)
         {
+            var navigationClock = Stopwatch.StartNew();
+            BrowserLog.Write("navigation", "Start " + req.Method + " " + req.Uri + " historyMode=" + kind);
             if (cts != null) cts.Cancel();
             var mine = new CancellationTokenSource();
             cts = mine;
@@ -271,17 +273,18 @@ namespace NativeBrowser.Browsing
             if (kind == 0 && index >= 0) history[index].ScrollY = ScrollY;
             SetLoading(true);
             if (Navigating != null) Navigating(this, req.Uri);
-            SetStatus("Connecting to " + (req.Uri.IsAbsoluteUri && req.Uri.Scheme.StartsWith("http") ? req.Uri.Host : req.Uri.Scheme) + "…");
+            SetStatus("Connecting to " + (req.Uri.IsAbsoluteUri && req.Uri.Scheme.StartsWith("http") ? req.Uri.Host : req.Uri.Scheme) + "â€¦");
 
             PageData p;
             try
             {
                 p = await BuildPageAsync(req, ct);
             }
-            catch (OperationCanceledException) { return; }
+            catch (OperationCanceledException) { BrowserLog.Write("navigation", "Cancelled " + req.Uri + " elapsedMs=" + navigationClock.ElapsedMilliseconds); return; }
             catch (Exception ex)
             {
                 if (ct.IsCancellationRequested) return;
+                BrowserLog.Write("navigation", "Failed " + req.Uri, ex);
                 string kindText = ex is WebException ? "network" : ex is UriFormatException || ex is ArgumentException ? "address" : "unknown";
                 string detail = ex is WebException web && web.Status == WebExceptionStatus.NameResolutionFailure ? "The server name could not be found." : ex.Message;
                 p = await BuildErrorPage(req, kindText, 0, "Connection failed", detail, ct);
@@ -289,6 +292,7 @@ namespace NativeBrowser.Browsing
             if (ct.IsCancellationRequested || IsDisposed) return;
             if (p == null) { SetLoading(false); SetStatus("Done"); return; }
             ShowPage(p, kind, target, kind == 1 && target != null ? target.ScrollY : 0);
+            BrowserLog.Write("navigation", "Complete " + req.Uri + " title=" + p.Title + " elapsedMs=" + navigationClock.ElapsedMilliseconds);
             if (cts == mine) SetLoading(false);
             SetStatus("Done");
         }
@@ -385,162 +389,10 @@ namespace NativeBrowser.Browsing
             return await BuildHtmlPage(html, req.Uri, req, ct);
         }
 
-        void OfferDownload(FetchResult r)
-        {
-            string name = Path.GetFileName(r.FinalUri.LocalPath);
-            if (string.IsNullOrEmpty(name)) name = "download";
-            if (MessageBox.Show(FindForm(), "This content (" + (r.MediaType == "" ? "unknown type" : r.MediaType) + ") can't be displayed.\r\nSave '" + name + "'?",
-                    "NativeBrowser", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            using (var dlg = new SaveFileDialog { FileName = name })
-                if (dlg.ShowDialog(FindForm()) == DialogResult.OK) File.WriteAllBytes(dlg.FileName, r.Data);
-        }
-
-        void ShowPdfActions(FetchResult r)
-        {
-            string name = Path.GetFileName(r.FinalUri.LocalPath);
-            if (string.IsNullOrWhiteSpace(name)) name = "document.pdf";
-            if (!name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) name += ".pdf";
-            using (var dialog = new Form
-            {
-                Text = "PDF document",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                StartPosition = FormStartPosition.CenterParent,
-                MinimizeBox = false,
-                MaximizeBox = false,
-                ShowInTaskbar = false,
-                ClientSize = new Size(390, 158),
-                Font = new Font("Segoe UI", 9f)
-            })
-            {
-                var message = new Label { Text = "What would you like to do with this PDF?", AutoSize = true, Location = new Point(18, 18) };
-                var source = new Label { Text = name, AutoEllipsis = true, Location = new Point(18, 47), Size = new Size(350, 20), ForeColor = Color.DimGray };
-                var open = new Button { Text = "Open PDF", Location = new Point(18, 92), Size = new Size(92, 32), DialogResult = DialogResult.Yes };
-                var save = new Button { Text = "Download", Location = new Point(116, 92), Size = new Size(92, 32), DialogResult = DialogResult.No };
-                var print = new Button { Text = "Print", Location = new Point(214, 92), Size = new Size(72, 32), DialogResult = DialogResult.Retry };
-                var cancel = new Button { Text = "Cancel", Location = new Point(292, 92), Size = new Size(76, 32), DialogResult = DialogResult.Cancel };
-                dialog.Controls.AddRange(new Control[] { message, source, open, save, print, cancel });
-                dialog.AcceptButton = open; dialog.CancelButton = cancel;
-                DialogResult action = dialog.ShowDialog(FindForm());
-                if (action == DialogResult.Cancel) return;
-                string path = null;
-                if (action == DialogResult.No)
-                {
-                    using (var saveDialog = new SaveFileDialog { FileName = name, Filter = "PDF files (*.pdf)|*.pdf|All files (*.*)|*.*", DefaultExt = "pdf" })
-                        if (saveDialog.ShowDialog(FindForm()) == DialogResult.OK)
-                        {
-                            File.WriteAllBytes(saveDialog.FileName, r.Data);
-                            SetStatus("PDF saved");
-                        }
-                    return;
-                }
-                if (action == DialogResult.Yes || action == DialogResult.Retry)
-                {
-                    path = Path.Combine(Path.GetTempPath(), "NativeBrowser-" + Guid.NewGuid().ToString("N") + "-" + name);
-                    File.WriteAllBytes(path, r.Data);
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo(path)
-                        {
-                            UseShellExecute = true,
-                            Verb = action == DialogResult.Retry ? "print" : "open",
-                            WindowStyle = action == DialogResult.Retry ? ProcessWindowStyle.Hidden : ProcessWindowStyle.Normal
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show(FindForm(), "Windows could not " + (action == DialogResult.Retry ? "print" : "open") + " this PDF. " + ex.Message,
-                            "PDF document", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                }
-            }
-        }
-
-        static bool IsAudioVideoPath(string path)
-        {
-            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
-            return new[] { ".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv", ".mpg", ".mpeg", ".m2v", ".wmv", ".asf", ".3gp", ".3gpp", ".3g2", ".ts", ".m2ts", ".ogv", ".flv", ".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac", ".wma", ".mid", ".midi", ".aif", ".aiff", ".amr", ".ape", ".ac3", ".dts", ".ra", ".ram", ".mka", ".m3u", ".m3u8", ".pls" }.Contains(ext);
-        }
-
-        void ShowMediaActions(FetchResult r)
-        {
-            bool video = (r.MediaType ?? "").StartsWith("video/") || IsVideoPath(r.FinalUri.AbsolutePath);
-            string kind = video ? "video" : "audio";
-            string name = Path.GetFileName(r.FinalUri.LocalPath);
-            if (string.IsNullOrWhiteSpace(name)) name = video ? "video" : "audio";
-            if (string.IsNullOrEmpty(Path.GetExtension(name))) name += MediaExtension(r.MediaType);
-            using (var dialog = new Form
-            {
-                Text = video ? "Video" : "Audio",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                StartPosition = FormStartPosition.CenterParent,
-                MinimizeBox = false,
-                MaximizeBox = false,
-                ShowInTaskbar = false,
-                ClientSize = new Size(370, 144),
-                Font = new Font("Segoe UI", 9f)
-            })
-            {
-                dialog.Controls.Add(new Label { Text = "Would you like to play or download this " + kind + "?", AutoSize = true, Location = new Point(18, 16) });
-                dialog.Controls.Add(new Label { Text = name, AutoEllipsis = true, Location = new Point(18, 43), Size = new Size(332, 20), ForeColor = Color.DimGray });
-                var play = new Button { Text = "Play", Location = new Point(18, 88), Size = new Size(92, 32), DialogResult = DialogResult.Yes };
-                var download = new Button { Text = "Download", Location = new Point(116, 88), Size = new Size(100, 32), DialogResult = DialogResult.No };
-                var cancel = new Button { Text = "Cancel", Location = new Point(274, 88), Size = new Size(76, 32), DialogResult = DialogResult.Cancel };
-                dialog.Controls.AddRange(new Control[] { play, download, cancel });
-                dialog.AcceptButton = play; dialog.CancelButton = cancel;
-                DialogResult action = dialog.ShowDialog(FindForm());
-                if (action == DialogResult.No)
-                {
-                    using (var saveDialog = new SaveFileDialog { FileName = name, Filter = "Media files (*.*)|*.*", DefaultExt = Path.GetExtension(name).TrimStart('.') })
-                        if (saveDialog.ShowDialog(FindForm()) == DialogResult.OK)
-                        {
-                            File.WriteAllBytes(saveDialog.FileName, r.Data);
-                            SetStatus("Media saved");
-                        }
-                }
-                else if (action == DialogResult.Yes)
-                {
-                    string path = Path.Combine(Path.GetTempPath(), "NativeBrowser-" + Guid.NewGuid().ToString("N") + "-" + name);
-                    File.WriteAllBytes(path, r.Data);
-                    try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" }); }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show(FindForm(), "Windows could not play this " + kind + ". " + ex.Message,
-                            video ? "Video" : "Audio", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                }
-            }
-        }
-
-        static bool IsVideoPath(string path)
-        {
-            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
-            return new[] { ".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv" }.Contains(ext);
-        }
-
-        static string MediaExtension(string mediaType)
-        {
-            switch ((mediaType ?? "").ToLowerInvariant())
-            {
-                case "video/mp4": return ".mp4";
-                case "video/webm": return ".webm";
-                case "video/quicktime": return ".mov";
-                case "video/x-msvideo": return ".avi";
-                case "video/x-matroska": return ".mkv";
-                case "audio/mpeg": return ".mp3";
-                case "audio/mp4": return ".m4a";
-                case "audio/aac": return ".aac";
-                case "audio/wav": case "audio/x-wav": return ".wav";
-                case "audio/ogg": return ".ogg";
-                case "audio/opus": return ".opus";
-                case "audio/flac": return ".flac";
-                case "audio/x-ms-wma": return ".wma";
-                case "audio/midi": return ".mid";
-                default: return "";
-            }
-        }
-
         async Task<PageData> BuildHtmlPage(string html, Uri shownUri, NavRequest req, CancellationToken ct, Uri baseUri = null)
         {
+            var parseClock = Stopwatch.StartNew();
+            BrowserLog.Write("document", "Parsing " + shownUri + " htmlBytes=" + Encoding.UTF8.GetByteCount(html ?? ""));
             if (baseUri == null) baseUri = shownUri;
             DomDocument doc = await Task.Run(() => HtmlParser.Parse(html), ct);
             doc.BaseUri = baseUri;
@@ -613,6 +465,8 @@ namespace NativeBrowser.Browsing
             p.Sheets = await Task.Run(() => ParseSheets(p.Sources), ct);
             foreach (CssStylesheet s in p.Sheets) if (s.HasMedia) p.HasMedia = true;
             await Task.Run(() => StyleEngine.Apply(doc, p.Sheets), ct);
+            BrowserLog.Write("document", "Prepared " + shownUri + " nodes=" + doc.Root.Descendants().Count() +
+                " stylesheets=" + p.Sheets.Count + " scripts=" + p.Scripts.Count + " elapsedMs=" + parseClock.ElapsedMilliseconds);
             return p;
         }
 
@@ -631,11 +485,11 @@ namespace NativeBrowser.Browsing
                 {
                     linked.CancelAfter(15000);
                     FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, linked.Token);
-                    if (r.Status >= 400) { System.Diagnostics.Trace.WriteLine("[Script] HTTP " + r.Status + " " + u); return null; }
+                    if (r.Status >= 400) { BrowserLog.Write("stylesheet", "HTTP " + r.Status + " " + u); return null; }
                     return new CssSource { Text = Fetcher.Decode(r.Data, r.Charset), Base = r.FinalUri };
                 }
             }
-            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("[Script] " + u + " " + ex.Message); return null; }
+            catch (Exception ex) { BrowserLog.Write("stylesheet", "Failed " + u, ex); return null; }
         }
 
         static async Task<ScriptSource> FetchScriptAsync(Uri u, Uri referrer, bool deferred, bool module, CancellationToken ct)
@@ -649,7 +503,7 @@ namespace NativeBrowser.Browsing
                     return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), Deferred = deferred, ModuleUrl = module ? u.AbsoluteUri : null };
                 }
             }
-            catch (Exception) { return null; }
+            catch (Exception ex) { BrowserLog.Write("script-resource", "Failed " + u, ex); return null; }
         }
 
         void ShowPage(PageData p, int kind, HistoryItem target, int scrollY)
@@ -787,224 +641,6 @@ namespace NativeBrowser.Browsing
             for (DomElement p = element.Parent; p != null; p = p.Parent)
                 if (p.TagName == "noscript") return true;
             return false;
-        }
-
-        // ------------------------------------------------------------------ favicon
-
-        async Task LoadFaviconAsync(PageData p, int gen)
-        {
-            if (!p.FinalUri.IsAbsoluteUri || !p.FinalUri.Scheme.StartsWith("http")) return;
-            Uri icon = null;
-            foreach (DomElement l in p.Doc.Root.Descendants())
-            {
-                if (l.TagName != "link" || !(l.GetAttribute("rel") ?? "").ToLowerInvariant().Contains("icon")) continue;
-                Uri u;
-                if (Uri.TryCreate(p.Doc.BaseUri, l.GetAttribute("href") ?? "", out u) && u.Scheme.StartsWith("http")) { icon = u; break; }
-            }
-            if (icon == null) Uri.TryCreate(p.FinalUri, "/favicon.ico", out icon);
-            if (icon == null) return;
-            try
-            {
-                FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = icon, Referrer = p.FinalUri }, imgCts.Token);
-                if (gen != docGen || IsDisposed) return;
-                Image im = DecodeImage(r.Data);
-                if (im == null) return;
-                var bmp = new Bitmap(16, 16);
-                using (Graphics g = Graphics.FromImage(bmp))
-                {
-                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(im, 0, 0, 16, 16);
-                }
-                im.Dispose();
-                Favicon = bmp;
-                FaviconChanged?.Invoke(this, EventArgs.Empty);
-            }
-            catch (Exception) { }
-        }
-
-        // ------------------------------------------------------------------ images
-
-        static Image DecodeImage(byte[] data)
-        {
-            try { return Image.FromStream(new MemoryStream(data)); }
-            catch (Exception)
-            {
-                try { return new Icon(new MemoryStream(data)).ToBitmap(); }
-                catch (Exception) { return null; }
-            }
-        }
-
-        bool OpenImageWithWindows(FetchResult result)
-        {
-            string name = Path.GetFileName(result.FinalUri.LocalPath);
-            if (string.IsNullOrWhiteSpace(name)) name = "image" + ImageExtension(result.MediaType);
-            string path = Path.Combine(Path.GetTempPath(), "NativeBrowser-" + Guid.NewGuid().ToString("N") + "-" + name);
-            try
-            {
-                File.WriteAllBytes(path, result.Data);
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "open" });
-                return true;
-            }
-            catch (Exception) { try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } return false; }
-        }
-
-        static string ImageExtension(string type)
-        {
-            switch ((type ?? "").ToLowerInvariant())
-            {
-                case "image/jpeg": return ".jpg";
-                case "image/png": return ".png";
-                case "image/gif": return ".gif";
-                case "image/bmp": return ".bmp";
-                case "image/tiff": return ".tif";
-                case "image/webp": return ".webp";
-                case "image/avif": return ".avif";
-                case "image/heic": return ".heic";
-                case "image/svg+xml": return ".svg";
-                default: return ".img";
-            }
-        }
-
-        static string ImageKey(Uri u) { return u.IsAbsoluteUri && u.Scheme == "data" ? u.OriginalString : u.AbsoluteUri; }
-
-        Image GetImage(Uri u)
-        {
-            string key = ImageKey(u);
-            Image img;
-            if (images.TryGetValue(key, out img)) return img;
-            if (failed.Contains(key)) return null;
-            if (u.Scheme == "data")
-            {
-                try
-                {
-                    FetchResult r = Fetcher.Fetch(new NavRequest { Uri = u }, CancellationToken.None);
-                    img = DecodeImage(r.Data);
-                }
-                catch (Exception) { img = null; }
-                if (img != null) images[key] = img; else failed.Add(key);
-                return img;
-            }
-            if (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "file" && u.Scheme != "about") { failed.Add(key); return null; }
-            if (pending.Add(key))
-            {
-                int gen = docGen;
-                CancellationToken token = imgCts.Token;
-                Uri referrer = page != null ? page.FinalUri : null;
-                var ignore = Task.Run(async () =>
-                {
-                    Image result = null;
-                    try
-                    {
-                        await imgSem.WaitAsync(token);
-                        try
-                        {
-                            FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer }, token);
-                            result = DecodeImage(r.Data);
-                        }
-                        finally { imgSem.Release(); }
-                    }
-                    catch (Exception) { result = null; }
-                    if (token.IsCancellationRequested) { if (result != null) result.Dispose(); return; }
-                    try { BeginInvoke(new Action(() => OnImageLoaded(key, result, gen))); }
-                    catch (Exception) { if (result != null) result.Dispose(); }
-                });
-            }
-            return null;
-        }
-
-        void OnImageLoaded(string key, Image img, int gen)
-        {
-            if (gen != docGen || IsDisposed) { if (img != null) img.Dispose(); return; }
-            pending.Remove(key);
-            if (img != null) images[key] = img; else failed.Add(key);
-            relayoutTimer.Stop();
-            relayoutTimer.Start();
-        }
-
-        // ------------------------------------------------------------------ rendering
-
-        protected override void OnResize(EventArgs eventargs)
-        {
-            base.OnResize(eventargs);
-            if (page != null && IsHandleCreated)
-            {
-                page.Runtime?.Resize();
-                relayoutTimer.Stop();
-                relayoutTimer.Start();
-            }
-        }
-
-        RenderContext MakeContext()
-        {
-            return new RenderContext
-            {
-                Doc = page.Doc,
-                BaseUri = page.Doc.BaseUri,
-                Form = page.Form,
-                Dispatch = (el, type) => page?.Runtime?.Dispatch(el, type) ?? true,
-                Zoom = zoom,
-                GetImage = GetImage,
-                GetCanvas = el => page?.Runtime?.CanvasImage(el),
-                ImageFailed = u => failed.Contains(ImageKey(u)),
-                LinkClicked = OnLinkClicked,
-                FormSubmitted = SubmitForm,
-                FormReset = f => { page.Form.Reset(f); Render(ScrollY); },
-                HoverText = t => SetStatus(t ?? (IsLoading ? "Loading…" : "Done"))
-            };
-        }
-
-        void RestyleIfNeeded()
-        {
-            if (!page.HasMedia || Math.Abs(ClientSize.Width - lastStyleWidth) < 8) return;
-            lastStyleWidth = ClientSize.Width;
-            CssValues.ViewportWidth = Math.Max(320, (int)(ClientSize.Width / zoom));
-            page.Sheets = ParseSheets(page.Sources);
-            StyleEngine.Apply(page.Doc, page.Sheets);
-        }
-
-        void Render(int scrollY)
-        {
-            if (page == null || IsDisposed || !IsHandleCreated || ClientSize.Width < 50) return;
-            DomElement focused = renderer?.FocusedElement();
-            int[] selection = renderer?.FocusSelection(focused) ?? new[] { -1, 0 };
-            RestyleIfNeeded();
-            int sbw = SystemInformation.VerticalScrollBarWidth;
-            int fullW = ClientSize.Width + (VScroll ? sbw : 0);
-            int viewH = ClientSize.Height;
-            RenderContext ctx = MakeContext();
-
-            bool needScroll = lastNeededScroll;
-            int h;
-            var r = new NativeRenderer(ctx);
-            Panel root = r.Build(needScroll ? fullW - sbw : fullW, out h);
-            if (!needScroll && h > viewH)
-            {
-                root.Dispose();
-                needScroll = true;
-                r = new NativeRenderer(ctx);
-                root = r.Build(fullW - sbw, out h);
-            }
-            else if (needScroll && h <= viewH)
-            {
-                root.Dispose();
-                needScroll = false;
-                r = new NativeRenderer(ctx);
-                root = r.Build(fullW, out h);
-            }
-            lastNeededScroll = needScroll;
-
-            SuspendLayout();
-            Panel oldRoot = contentRoot;
-            Controls.Add(root);
-            root.Location = new Point(0, 0);
-            contentRoot = root;
-            renderer = r;
-            BackColor = r.PageBackground;
-            if (oldRoot != null) { Controls.Remove(oldRoot); oldRoot.Dispose(); }
-            ResumeLayout(true);
-            if (scrollY > 0) AutoScrollPosition = new Point(0, scrollY);
-            renderer?.ScrollFixed(ScrollY);
-            renderer?.RestoreFocus(focused, selection[0], selection[1]);
         }
 
         // ------------------------------------------------------------------ interaction

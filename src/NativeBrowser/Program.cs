@@ -1,5 +1,6 @@
 using System;
 using System.Windows.Forms;
+using NativeBrowser.Browsing;
 
 namespace NativeBrowser
 {
@@ -8,9 +9,12 @@ namespace NativeBrowser
         [STAThread]
         static void Main(string[] args)
         {
+            BrowserLog.Write("startup", "NativeBrowser starting; args=" + args.Length + "; log=" + BrowserLog.FilePath);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm(args));
+            try { Application.Run(new MainForm(args)); }
+            catch (Exception ex) { BrowserLog.Write("fatal", "Unhandled application exception", ex); throw; }
+            finally { BrowserLog.Write("shutdown", "NativeBrowser stopped"); }
         }
     }
 }

@@ -214,6 +214,8 @@ namespace NativeBrowser.Browsing
 
         static FetchResult FetchHttp(NavRequest req, CancellationToken ct)
         {
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            BrowserLog.Write("network", req.Method + " " + req.Uri);
             var wr = (HttpWebRequest)WebRequest.Create(req.Uri);
             wr.Method = req.Method;
             wr.UserAgent = UserAgent;
@@ -221,8 +223,11 @@ namespace NativeBrowser.Browsing
             wr.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             wr.AllowAutoRedirect = true;
             wr.MaximumAutomaticRedirections = 12;
-            wr.Timeout = 30000;
-            wr.ReadWriteTimeout = 30000;
+            // A stalled TLS handshake must not leave the UI on "Connecting" for
+            // half a minute. Keep normal certificate validation and report the
+            // request failure through the browser's existing error page.
+            wr.Timeout = 10000;
+            wr.ReadWriteTimeout = 10000;
             wr.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8";
             wr.Headers[HttpRequestHeader.AcceptLanguage] = CultureInfo.CurrentUICulture.Name + ",en;q=0.6";
             if (req.Headers != null)
@@ -247,9 +252,11 @@ namespace NativeBrowser.Browsing
                 {
                     resp = (HttpWebResponse)ex.Response;
                 }
-                catch (WebException)
+                catch (WebException ex)
                 {
                     ct.ThrowIfCancellationRequested();
+                    BrowserLog.Write("network", "Request failed " + req.Uri + " status=" + ex.Status +
+                        " elapsedMs=" + elapsed.ElapsedMilliseconds, ex);
                     throw;
                 }
                 using (resp)
@@ -282,6 +289,8 @@ namespace NativeBrowser.Browsing
                         Headers = CopyHeaders(resp.Headers),
                         MediaType = ctype.Split(';')[0].Trim().ToLowerInvariant()
                     };
+                    BrowserLog.Write("network", res.Status + " " + res.StatusText + " " + res.FinalUri +
+                        " bytes=" + res.Data.Length + " elapsedMs=" + elapsed.ElapsedMilliseconds);
                     Match m = Regex.Match(ctype, @"charset\s*=\s*[""']?([\w\-]+)", RegexOptions.IgnoreCase);
                     if (m.Success) res.Charset = m.Groups[1].Value;
                     return res;
