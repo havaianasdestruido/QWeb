@@ -6,6 +6,14 @@ My original intent with this project if to write a browser from scratch and make
 
 In other words, my play is to make this behave like Chrome on Windows 7 and use less than half a gigabyte of RAM. <!-- half a gigabyte of Dedotated Wam -->
 
+This browser main idea is to make a Internet Explorer-like UI but with a better engine and with many baked-in additions, the main additions i added that its a MUST USE are:
+
+- Built-in Adblocker, using the same lists as UBlock Origin
+- Cookie backup support and cross-browser importing
+- many others...
+
+_Also, did i mention that all DOM is rendered as WIN32 controls?_
+
 Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\QWeb\bin\x64\Release\QWeb.exe`. Try `about:test`.
 
 ## Layout
