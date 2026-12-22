@@ -1,4 +1,5 @@
 using QWeb.DOM.Duckling;
+using QWeb.Filtering;
 using QWeb.Rendering;
 using System;
 using System.Collections.Generic;
@@ -12,7 +13,6 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using QWeb.Filtering;
 
 namespace QWeb.Browsing
 {

@@ -1,4 +1,5 @@
 using QWeb.DOM.Duckling;
+using QWeb.Filtering;
 using QWeb.JS.Duckling;
 using System;
 using System.Collections.Concurrent;
@@ -10,7 +11,6 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Timer = System.Windows.Forms.Timer;
-using QWeb.Filtering;
 
 namespace QWeb.Browsing
 {

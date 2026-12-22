@@ -1,12 +1,9 @@
 using QWeb.Filtering;
 using System;
-using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Threading;
-using System.Reflection;
-using System.Text;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace QWeb.AdBlock

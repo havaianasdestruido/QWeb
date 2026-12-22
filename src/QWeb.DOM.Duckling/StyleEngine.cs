@@ -258,7 +258,8 @@ namespace QWeb.DOM.Duckling
         }
         private static DomElement AncestorTable(DomElement element)
         {
-            DomElement parent = element.Parent; while (parent != null) { if (parent.TagName == "table") return parent; parent = parent.Parent; } return null;
+            DomElement parent = element.Parent; while (parent != null) { if (parent.TagName == "table") return parent; parent = parent.Parent; }
+            return null;
         }
         private static List<CssDeclaration> Hints(DomElement element)
         {

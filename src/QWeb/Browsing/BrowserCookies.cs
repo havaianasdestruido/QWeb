@@ -55,7 +55,7 @@ namespace QWeb.Browsing
             {
                 CookiePolicy parsed;
                 if (Enum.TryParse(File.Exists(PolicyPath) ? File.ReadAllText(PolicyPath).Trim() : "AllowAll", true, out parsed)) policy = parsed;
-                if (File.Exists(CookiePath)) ImportSaved(Deserialize< List<SavedCookie> >(File.ReadAllBytes(CookiePath)));
+                if (File.Exists(CookiePath)) ImportSaved(Deserialize<List<SavedCookie>>(File.ReadAllBytes(CookiePath)));
             }
             catch (Exception) { }
         }

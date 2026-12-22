@@ -1,13 +1,13 @@
+using QWeb.Browsing;
+using QWeb.Controls;
+using QWeb.DOM.Duckling;
+using QWeb.Rendering;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
-using QWeb.Browsing;
-using QWeb.DOM.Duckling;
-using QWeb.Rendering;
-using QWeb.Controls;
-using System.Collections.Generic;
 
 class Program
 {
@@ -211,48 +211,48 @@ class Program
     {
         using (var watchdog = new System.Threading.CancellationTokenSource())
         {
-        System.Threading.Tasks.Task.Run(async () =>
-        {
-            try { await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(65), watchdog.Token); }
-            catch (OperationCanceledException) { return; }
-            Console.Error.WriteLine("Site smoke test timed out while the UI thread was blocked: " + address);
-            Environment.Exit(2);
-        });
-        Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
-        Trace.AutoFlush = true;
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-        using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
-        using (var view = new QWebView { Dock = DockStyle.Fill })
-        using (var timeout = new System.Windows.Forms.Timer { Interval = 60000 })
-        using (var settle = new System.Windows.Forms.Timer { Interval = delay })
-        {
-            Application.ThreadException += (s, e) => { Console.Error.WriteLine(e.Exception); Environment.ExitCode = 1; form.Close(); };
-            form.Controls.Add(view);
-            timeout.Tick += (s, e) => { Environment.ExitCode = 1; form.Close(); };
-            settle.Tick += (sender, args) =>
+            System.Threading.Tasks.Task.Run(async () =>
             {
-                settle.Stop();
-                timeout.Stop();
-                if (view.ClientSize.Width > 0 && view.ClientSize.Height > 0)
+                try { await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(65), watchdog.Token); }
+                catch (OperationCanceledException) { return; }
+                Console.Error.WriteLine("Site smoke test timed out while the UI thread was blocked: " + address);
+                Environment.Exit(2);
+            });
+            Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
+            Trace.AutoFlush = true;
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            using (var form = new Form { ClientSize = new Size(1280, 800), TopMost = true, StartPosition = FormStartPosition.CenterScreen })
+            using (var view = new QWebView { Dock = DockStyle.Fill })
+            using (var timeout = new System.Windows.Forms.Timer { Interval = 60000 })
+            using (var settle = new System.Windows.Forms.Timer { Interval = delay })
+            {
+                Application.ThreadException += (s, e) => { Console.Error.WriteLine(e.Exception); Environment.ExitCode = 1; form.Close(); };
+                form.Controls.Add(view);
+                timeout.Tick += (s, e) => { Environment.ExitCode = 1; form.Close(); };
+                settle.Tick += (sender, args) =>
                 {
-                    using (var bitmap = new Bitmap(view.ClientSize.Width, view.ClientSize.Height))
+                    settle.Stop();
+                    timeout.Stop();
+                    if (view.ClientSize.Width > 0 && view.ClientSize.Height > 0)
                     {
-                        view.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
-                        bitmap.Save("native-render.png");
+                        using (var bitmap = new Bitmap(view.ClientSize.Width, view.ClientSize.Height))
+                        {
+                            view.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+                            bitmap.Save("native-render.png");
+                        }
                     }
-                }
-                form.Close();
-            };
-            view.Navigated += (s, e) =>
-            {
-                Console.WriteLine("Navigated: " + view.Url + " | " + view.DocumentTitle);
-                settle.Stop();
-                settle.Start();
-            };
-            form.Shown += (s, e) => { timeout.Start(); Console.WriteLine("Navigating: " + address); view.Navigate(address); };
-            try { Application.Run(form); }
-            finally { watchdog.Cancel(); }
-        }
+                    form.Close();
+                };
+                view.Navigated += (s, e) =>
+                {
+                    Console.WriteLine("Navigated: " + view.Url + " | " + view.DocumentTitle);
+                    settle.Stop();
+                    settle.Start();
+                };
+                form.Shown += (s, e) => { timeout.Start(); Console.WriteLine("Navigating: " + address); view.Navigate(address); };
+                try { Application.Run(form); }
+                finally { watchdog.Cancel(); }
+            }
         }
     }
 }

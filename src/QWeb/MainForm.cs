@@ -1,5 +1,7 @@
+using QWeb.AdBlock;
 using QWeb.Browsing;
 using QWeb.Controls;
+using QWeb.Filtering;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -8,8 +10,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using QWeb.AdBlock;
-using QWeb.Filtering;
 
 namespace QWeb
 {

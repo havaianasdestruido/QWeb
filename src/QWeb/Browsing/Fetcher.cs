@@ -1,3 +1,6 @@
+using Microsoft.Win32;
+using QWeb.AdBlock;
+using QWeb.Filtering;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -5,14 +8,11 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
-using Microsoft.Win32;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using QWeb.AdBlock;
-using QWeb.Filtering;
 
 namespace QWeb.Browsing
 {

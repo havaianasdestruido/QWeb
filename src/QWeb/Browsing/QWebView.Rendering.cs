@@ -1,16 +1,13 @@
 using QWeb.DOM.Duckling;
+using QWeb.Filtering;
 using QWeb.Rendering;
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Linq;
-using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using QWeb.Filtering;
 
 namespace QWeb.Browsing
 {
