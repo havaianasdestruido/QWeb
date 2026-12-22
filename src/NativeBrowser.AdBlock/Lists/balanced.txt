@@ -1,0 +1,8 @@
+! Additional tracker and ad networks used by Balanced and Strict presets
+||criteo.com^
+||outbrain.com^
+||taboola.com^
+||scorecardresearch.com^
+||quantserve.com^
+||hotjar.com^
+||segment.io^

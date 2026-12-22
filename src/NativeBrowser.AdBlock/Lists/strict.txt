@@ -1,0 +1,8 @@
+! Additional cross-site analytics and advertising endpoints
+||bidswitch.net^
+||casalemedia.com^
+||openx.net^
+||rubiconproject.com^
+||pubmatic.com^
+||yieldmo.com^
+||advertising.com^

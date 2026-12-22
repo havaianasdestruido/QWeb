@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net462</TargetFramework><RootNamespace>NativeBrowser.AdBlock</RootNamespace><AssemblyName>NativeBrowser.AdBlock</AssemblyName><LangVersion>7.3</LangVersion></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NativeBrowser.Filtering\NativeBrowser.Filtering.csproj" />
+    <EmbeddedResource Include="Lists\*.txt" />
+  </ItemGroup>
+</Project>
