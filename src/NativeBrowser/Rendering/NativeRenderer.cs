@@ -252,7 +252,7 @@ namespace NativeBrowser.Rendering
         {
             px = 0;
             if (string.IsNullOrEmpty(v)) return false;
-            if (!CssValues.TryLength(v, FontPx(e), pctBase < 0 ? -1 : pctBase / zoom, ref px)) return false;
+            if (!CssValues.TryLength(v, FontPx(e), pctBase < 0 ? -1 : pctBase / zoom, out px)) return false;
             px *= zoom;
             return true;
         }

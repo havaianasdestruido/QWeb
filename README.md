@@ -1,11 +1,11 @@
 # NativeBrowser
 
-.NET Framework 4.8.1 browser. IE11-style chrome. Every DOM element becomes a real Win32 control.
+.NET Framework 4.6.2 browser. IE11-style chrome. Every DOM element becomes a real Win32 control.
 
-Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.8.1 developer pack). Run `src\NativeBrowser\bin\Release\NativeBrowser.exe`. Try `about:test`.
+Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\NativeBrowser\bin\Release\NativeBrowser.exe`. Try `about:test`.
 
 ## Layout
-- `NativeBrowser.Core` (VB.NET): DOM, tolerant HTML parser, CSS parser, cascade (UA sheet, hints, specificity, `var()`, shorthands, `@media` width).
+- `NativeBrowser.Core` (C#): DOM, tolerant HTML parser, CSS parser, cascade (UA sheet, hints, specificity, `var()`, shorthands, `@media` width).
 - `NativeBrowser` (C#): chrome, networking, history, renderer.
   - `Rendering/NativeRenderer*.cs`: block, inline, table layout -> controls.
   - `Browsing/NativeWebView.cs`: load pipeline, history, scrolling, zoom, images, favicons, form submit.

@@ -4,7 +4,7 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NativeBrowser", "src\NativeBrowser\NativeBrowser.csproj", "{A1B2C3D4-0001-4000-8000-000000000001}"
 EndProject
-Project("{778DAE3C-4631-46EA-AA77-85C1314464D9}") = "NativeBrowser.Core", "src\NativeBrowser.Core\NativeBrowser.Core.vbproj", "{A1B2C3D4-0002-4000-8000-000000000002}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NativeBrowser.Core", "src\NativeBrowser.Core\NativeBrowser.Core.csproj", "{A1B2C3D4-0002-4000-8000-000000000002}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

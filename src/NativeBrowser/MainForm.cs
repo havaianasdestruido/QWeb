@@ -489,7 +489,7 @@ namespace NativeBrowser
 
         void ShowAbout()
         {
-            MessageBox.Show(this, "NativeBrowser\r\nEvery DOM element is rendered as a real Win32 control.\r\nHTML/CSS engine: VB.NET. Shell + renderer: C#.\r\nNo JavaScript engine.", "About");
+            MessageBox.Show(this, "NativeBrowser\r\nEvery DOM element is rendered as a real Win32 control.\r\nHTML/CSS engine: C#. Shell + renderer: C#.\r\nNo JavaScript engine.", "About");
         }
 
         void AddFavorite()

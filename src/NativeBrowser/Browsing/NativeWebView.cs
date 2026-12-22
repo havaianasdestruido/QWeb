@@ -16,7 +16,7 @@ using System.Windows.Forms;
 namespace NativeBrowser.Browsing
 {
     /// <summary>
-    /// The "WebBrowser control" of this project: fetches a document, parses HTML/CSS (VB.NET core),
+    /// The "WebBrowser control" of this project: fetches a document, parses HTML/CSS (C# core),
     /// then converts the DOM into native Win32 controls hosted inside this scrollable panel.
     /// </summary>
     public sealed class NativeWebView : Panel
