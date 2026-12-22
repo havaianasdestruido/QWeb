@@ -55,7 +55,10 @@ namespace QWeb
         static readonly string FavFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "favorites.txt");
         static readonly string UiFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "ui-style.txt");
         static readonly string LegacyProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser");
-        bool ieLike = true;
+        enum ShellStyle { IeLike, OldUi, QWeb }
+        ShellStyle shellStyle = ShellStyle.IeLike;
+        bool ieLike { get { return shellStyle == ShellStyle.IeLike; } }
+        bool oldUi { get { return shellStyle == ShellStyle.OldUi; } }
 
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -201,41 +204,55 @@ namespace QWeb
         {
             try { if (!File.Exists(UiFile) && File.Exists(Path.Combine(LegacyProfile, "ui-style.txt"))) { Directory.CreateDirectory(Path.GetDirectoryName(UiFile)); File.Copy(Path.Combine(LegacyProfile, "ui-style.txt"), UiFile); } }
             catch (IOException) { }
-            try { ieLike = !File.Exists(UiFile) || !string.Equals(File.ReadAllText(UiFile).Trim(), "current", StringComparison.OrdinalIgnoreCase); }
-            catch (IOException) { ieLike = true; }
+            try
+            {
+                if (File.Exists(UiFile))
+                {
+                    string saved = File.ReadAllText(UiFile).Trim();
+                    shellStyle = string.Equals(saved, "current", StringComparison.OrdinalIgnoreCase) || string.Equals(saved, "qweb", StringComparison.OrdinalIgnoreCase) ? ShellStyle.QWeb :
+                        string.Equals(saved, "old-ui", StringComparison.OrdinalIgnoreCase) || string.Equals(saved, "ie-like", StringComparison.OrdinalIgnoreCase) ? ShellStyle.OldUi : ShellStyle.IeLike;
+                }
+                else shellStyle = ShellStyle.IeLike;
+            }
+            catch (IOException) { shellStyle = ShellStyle.IeLike; }
         }
 
-        void SetUiStyle(bool useIE, bool save)
+        void SetUiStyle(ShellStyle style, bool save)
         {
-            ieLike = useIE;
-            FormBorderStyle = useIE ? FormBorderStyle.Sizable : FormBorderStyle.None;
-            Padding = useIE || WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
-            top.Visible = !useIE;
+            shellStyle = style;
+            bool useIE = style == ShellStyle.IeLike;
+            bool useOld = style == ShellStyle.OldUi;
+            bool classicChrome = useIE || useOld;
+            FormBorderStyle = classicChrome ? FormBorderStyle.Sizable : FormBorderStyle.None;
+            Padding = classicChrome || WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
+            top.Visible = !useOld;
             if (save)
             {
-                try { Directory.CreateDirectory(Path.GetDirectoryName(UiFile)); File.WriteAllText(UiFile, useIE ? "ie-like" : "current"); }
+                try { Directory.CreateDirectory(Path.GetDirectoryName(UiFile)); File.WriteAllText(UiFile, style == ShellStyle.IeLike ? "ie-like" : style == ShellStyle.OldUi ? "old-ui" : "qweb"); }
                 catch (IOException) { }
             }
-            foreach (Control c in new Control[] { back, fwd, addr, homeBtn, favBtn, toolsBtn, refreshBtn }) c.Visible = !useIE;
-            menuBtn.Visible = !useIE;
-            ieMenu.Visible = useIE;
-            ieToolbar.Visible = useIE;
-            favBar.Visible = useIE;
-            if (useIE) ribbon.Visible = false;
-            tabRow.BackColor = useIE ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
-            tabs.BackColor = useIE ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
-            favBar.BackColor = useIE ? Color.FromArgb(239, 239, 239) : BrowserRibbon.Navy;
-            foreach (Control c in favBar.Controls) if (c is Button b) b.ForeColor = useIE ? Color.FromArgb(40, 40, 40) : Color.White;
+            foreach (Control c in new Control[] { back, fwd, addr, homeBtn, favBtn, toolsBtn, refreshBtn }) c.Visible = !useOld;
+            menuBtn.Visible = style == ShellStyle.QWeb;
+            ieMenu.Visible = useOld;
+            ieToolbar.Visible = useOld;
+            favBar.Visible = classicChrome;
+            ribbon.Visible = style == ShellStyle.QWeb;
+            tabRow.BackColor = classicChrome ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
+            tabs.BackColor = classicChrome ? Color.FromArgb(225, 232, 239) : BrowserRibbon.Navy;
+            favBar.BackColor = classicChrome ? Color.FromArgb(239, 239, 239) : BrowserRibbon.Navy;
+            foreach (Control c in favBar.Controls) if (c is Button b) b.ForeColor = classicChrome ? Color.FromArgb(40, 40, 40) : Color.White;
             foreach (Button b in new[] { minimizeBtn, maximizeBtn, closeBtn })
             {
-                b.BackColor = useIE ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
-                b.ForeColor = useIE ? Color.FromArgb(35, 35, 35) : Color.White;
-                b.FlatAppearance.MouseOverBackColor = useIE ? Color.FromArgb(190, 210, 235) : Color.FromArgb(65, 108, 162);
+                b.BackColor = classicChrome ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;
+                b.ForeColor = classicChrome ? Color.FromArgb(35, 35, 35) : Color.White;
+                b.FlatAppearance.MouseOverBackColor = classicChrome ? Color.FromArgb(190, 210, 235) : Color.FromArgb(65, 108, 162);
             }
             top.Invalidate();
             LayoutTop(); LayoutIE();
-            Text = (Current == null || string.IsNullOrEmpty(Current.DocumentTitle) ? "Internet Explorer" : Current.DocumentTitle) + (useIE ? " - IE-like" : " - QWeb");
+            Text = (Current == null || string.IsNullOrEmpty(Current.DocumentTitle) ? "Internet Explorer" : Current.DocumentTitle) + (useIE ? " - IE-like" : useOld ? " - Old UI" : " - QWeb");
         }
+
+        void SetUiStyle(bool useIE, bool save) { SetUiStyle(useIE ? ShellStyle.OldUi : ShellStyle.QWeb, save); }
 
         void BuildIEToolbar()
         {
@@ -257,8 +274,8 @@ namespace QWeb
             ieSafety.DropDownItems.Clear();
             ieSafety.DropDownItems.Add("Page address", null, (s, e) => MessageBox.Show(this, Current?.Url?.OriginalString ?? "No page is open.", "Page address"));
             ieTools.DropDownItems.Clear();
-            var ieToggle = new ToolStripMenuItem("IE-like interface") { Checked = true, CheckOnClick = true };
-            ieToggle.Click += (s, e) => SetUiStyle(ieToggle.Checked, true);
+            var ieToggle = new ToolStripMenuItem("Use IE-like mode") { Checked = false };
+            ieToggle.Click += (s, e) => SetUiStyle(ShellStyle.IeLike, true);
             ieTools.DropDownItems.Add(ieToggle);
             ieTools.DropDownItems.Add("Favorites", null, (s, e) => ShowFavorites());
             ieToolbar.Items.AddRange(new ToolStripItem[] { backItem, forwardItem, refreshItem, homeItem,
@@ -298,10 +315,9 @@ namespace QWeb
                 fav.DropDownItems.Add(entry[0], null, (s, e) => Open(url));
             }
             var tools = new ToolStripMenuItem("Tools");
-            var toggle = new ToolStripMenuItem("IE-like interface") { Checked = true, CheckOnClick = true };
-            toggle.Click += (s, e) => SetUiStyle(toggle.Checked, true);
-            tools.DropDownItems.Add(toggle);
-            tools.DropDownItems.Add("Current QWeb interface", null, (s, e) => SetUiStyle(false, true));
+            tools.DropDownItems.Add("IE-like", null, (s, e) => SetUiStyle(ShellStyle.IeLike, true));
+            tools.DropDownItems.Add("Old UI", null, (s, e) => SetUiStyle(ShellStyle.OldUi, true));
+            tools.DropDownItems.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateAdBlockMenu());
             tools.DropDownItems.Add(CreatePrivacyMenu());
@@ -457,14 +473,14 @@ namespace QWeb
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (!ieLike) Padding = WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
+            if (shellStyle == ShellStyle.QWeb) Padding = WindowState == FormWindowState.Maximized ? Padding.Empty : new Padding(5);
             maximizeBtn.Text = WindowState == FormWindowState.Maximized ? "❐" : "□";
         }
 
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (ieLike || m.Msg != 0x0084 || WindowState != FormWindowState.Normal || m.Result != IntPtr.Zero && m.Result.ToInt32() != 1) return;
+            if (shellStyle != ShellStyle.QWeb || m.Msg != 0x0084 || WindowState != FormWindowState.Normal || m.Result != IntPtr.Zero && m.Result.ToInt32() != 1) return;
             Point p = PointToClient(Cursor.Position);
             bool left = p.X < 5, right = p.X >= ClientSize.Width - 5;
             bool up = p.Y < 5, down = p.Y >= ClientSize.Height - 5;
@@ -524,7 +540,7 @@ namespace QWeb
             refreshBtn.Text = v.IsLoading ? "×" : "↻";
             captionTips.SetToolTip(refreshBtn, v.IsLoading ? "Stop loading" : "Refresh (F5)");
             addr.Favicon = v.Favicon;
-            Text = (string.IsNullOrEmpty(v.DocumentTitle) ? "New tab" : v.DocumentTitle) + (ieLike ? " - IE-like" : " - QWeb");
+            Text = (string.IsNullOrEmpty(v.DocumentTitle) ? "New tab" : v.DocumentTitle) + (ieLike ? " - IE-like" : oldUi ? " - Old UI" : " - QWeb");
             dragArea.Text = v.DocumentTitle ?? "New tab";
             zoomBtn.Text = (int)Math.Round(v.ZoomFactor * 100) + "%";
             if (!v.IsLoading) statusText.Text = "Done";
@@ -587,7 +603,9 @@ namespace QWeb
         {
             ribbon.ApplicationButton.DropDownItems.Add("New tab", null, (s, e) => NewTab(Home));
             ribbon.ApplicationButton.DropDownItems.Add("Settings", null, (s, e) => ShowTools());
-            ribbon.ApplicationButton.DropDownItems.Add(new ToolStripMenuItem("IE-like interface", null, (s, e) => SetUiStyle(!ieLike, true)) { Checked = ieLike, CheckOnClick = true });
+            ribbon.ApplicationButton.DropDownItems.Add("IE-like", null, (s, e) => SetUiStyle(ShellStyle.IeLike, true));
+            ribbon.ApplicationButton.DropDownItems.Add("Old UI", null, (s, e) => SetUiStyle(ShellStyle.OldUi, true));
+            ribbon.ApplicationButton.DropDownItems.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
             ribbon.ApplicationButton.DropDownItems.Add(new ToolStripSeparator());
             ribbon.ApplicationButton.DropDownItems.Add("About", null, (s, e) => ShowAbout());
             ribbon.ApplicationButton.DropDownItems.Add(ribbon.CustomizeQuickAccess);
@@ -657,8 +675,9 @@ namespace QWeb
         {
             var menu = toolsMenu;
             ClearMenu(menu);
-            menu.Items.Add(new ToolStripMenuItem("IE-like interface") { Checked = ieLike, CheckOnClick = true });
-            ((ToolStripMenuItem)menu.Items[0]).Click += (s, e) => SetUiStyle(((ToolStripMenuItem)s).Checked, true);
+            menu.Items.Add("IE-like", null, (s, e) => SetUiStyle(ShellStyle.IeLike, true));
+            menu.Items.Add("Old UI", null, (s, e) => SetUiStyle(ShellStyle.OldUi, true));
+            menu.Items.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(CreateAdBlockMenu());
             menu.Items.Add(CreatePrivacyMenu());
@@ -679,8 +698,9 @@ namespace QWeb
             menu.Items.Add("Favorites", null, (s, e) => ShowFavorites());
             menu.Items.Add("Settings", null, (s, e) => ShowTools());
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("IE-like interface") { Checked = ieLike, CheckOnClick = true });
-            ((ToolStripMenuItem)menu.Items[menu.Items.Count - 1]).Click += (s, e) => SetUiStyle(((ToolStripMenuItem)s).Checked, true);
+            menu.Items.Add("IE-like", null, (s, e) => SetUiStyle(ShellStyle.IeLike, true));
+            menu.Items.Add("Old UI", null, (s, e) => SetUiStyle(ShellStyle.OldUi, true));
+            menu.Items.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
             menu.Items.Add(new ToolStripMenuItem("Show ribbon", null, (s, e) => ribbon.Visible = !ribbon.Visible) { Checked = ribbon.Visible });
             menu.Items.Add(new ToolStripMenuItem("Show favorites bar", null, (s, e) => favBar.Visible = !favBar.Visible) { Checked = favBar.Visible });
             menu.Items.Add(new ToolStripSeparator());
