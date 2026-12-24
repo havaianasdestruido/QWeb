@@ -91,6 +91,11 @@ This is a network-filtering foundation, not full uBlock Origin parity. It curren
 
 ## TODO
 
+- [ ] Profile page load stages (network, HTML/CSS parsing, JavaScript, style cascade, layout and painting), then optimize the measured bottleneck.
+- [ ] Port the most expensive rendering work to C++ where benchmarks show a clear improvement; record before/after timings and visual regressions.
+- [ ] Expand real-site compatibility checks for navigation, forms, sign-in, media, and JavaScript-heavy pages, and fix reproducible failures.
+- [ ] Improve stability and security: handle network/script failures, bound per-page resource use, and prevent a broken tab from taking down the browser.
+- [ ] Keep regression cases for working pages and compare rendering results, FPS, load time, and CPU use after changes.
 - [ ] Fully support modern pages like (modern) Google, YouTube, GMail, X, etc.
 - [ ] Use libs/deps to support formats like JPEG XL/AVIF/etc.
 - [ ] Include example projects that uses the QWeb.Core as dep.
