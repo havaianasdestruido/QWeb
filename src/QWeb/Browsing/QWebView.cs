@@ -705,11 +705,21 @@ namespace QWeb.Browsing
                 if (u != null && NewWindowRequested != null) NewWindowRequested(this, new Uri("view-source:" + u));
             });
             m.Items.AddRange(new ToolStripItem[] { back, fwd, new ToolStripSeparator(), refresh, new ToolStripSeparator(), src });
-            m.Opening += (s, e) => { back.Enabled = CanGoBack; fwd.Enabled = CanGoForward; src.Enabled = page != null && page.FinalUri.Scheme.StartsWith("http"); };
+            m.Opening += (s, e) =>
+            {
+                back.Enabled = CanGoBack;
+                fwd.Enabled = CanGoForward;
+                src.Enabled = page != null && page.FinalUri.Scheme.StartsWith("http");
+                AttachExtensionMenu(m);
+            };
             return m;
         }
 
-        protected override void OnMouseDown(MouseEventArgs e) { Focus(); base.OnMouseDown(e); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right) lastContextPoint = e.Location;
+            Focus(); base.OnMouseDown(e);
+        }
 
         protected override bool IsInputKey(Keys keyData)
         {

@@ -1,0 +1,1 @@
+{"id":"copyththemall","name":"CopyThemAll","version":"1.0.0","description":"Copy all URLs from selected text or the whole page, one per line","author":"QWeb","main":"main.lua","permissions":["page","clipboard","ui","contextMenu"],"contextMenu":[{"title":"Copy all URLs","where":"page","callback":"on_context_menu"}]}

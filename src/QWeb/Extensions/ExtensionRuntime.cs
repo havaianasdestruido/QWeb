@@ -67,6 +67,11 @@ namespace QWeb.Extensions
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("os=nil; io=nil; package=nil; dofile=nil; loadfile=nil; require=nil; debug=nil;");
             sb.AppendLine("function log(...) qweb_api:Log(table.concat({...}, ' ')) end");
+            sb.AppendLine("local function __list(arr)");
+            sb.AppendLine("  local out = {}");
+            sb.AppendLine("  if arr then for i = 1, (tonumber(arr.Length) or 0) do out[i] = arr[i] end end");
+            sb.AppendLine("  return out");
+            sb.AppendLine("end");
             if (Manifest.Has(ExtensionPermissions.Page))
             {
                 sb.AppendLine("page = {");
@@ -74,8 +79,8 @@ namespace QWeb.Extensions
                 sb.AppendLine("  title = function() return qweb_api:PageTitle() end,");
                 sb.AppendLine("  text = function() return qweb_api:PageText() end,");
                 sb.AppendLine("  selected_text = function() return qweb_api:SelectedText() end,");
-                sb.AppendLine("  links = function() return qweb_api:PageLinks() end,");
-                sb.AppendLine("  images = function() return qweb_api:PageImages() end,");
+                sb.AppendLine("  links = function() return __list(qweb_api:PageLinks()) end,");
+                sb.AppendLine("  images = function() return __list(qweb_api:PageImages()) end,");
                 sb.AppendLine("  context_tag = function() return qweb_api:ContextTag() end,");
                 sb.AppendLine("  context_src = function() return qweb_api:ContextSrc() end,");
                 sb.AppendLine("  context_href = function() return qweb_api:ContextHref() end,");

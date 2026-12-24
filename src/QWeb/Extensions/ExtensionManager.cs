@@ -24,7 +24,7 @@ namespace QWeb.Extensions
         readonly Dictionary<string, string> accepted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         bool initialized;
 
-        public ExtensionContext CurrentContext { get; private set; }
+        public ExtensionContext CurrentContext { get; set; }
         public IEnumerable<ExtensionRuntime> Extensions { get { return runtimes.Values; } }
 
         ExtensionContext GetContext() { return CurrentContext ?? new ExtensionContext(); }
