@@ -97,6 +97,13 @@ This is a network-filtering foundation, not full uBlock Origin parity. It curren
 - [ ] Expand real-site compatibility checks for navigation, forms, sign-in, media, and JavaScript-heavy pages, and fix reproducible failures.
 - [ ] Improve stability and security: handle network/script failures, bound per-page resource use, and prevent a broken tab from taking down the browser.
 - [ ] Keep regression cases for working pages and compare rendering results, FPS, load time, and CPU use after changes.
+- [ ] Test modern public pages without paywalls or required sign-in:
+  - [ ] [Wikipedia](https://en.wikipedia.org/wiki/Main_Page) and [Hacker News](https://news.ycombinator.com/) for text and navigation.
+  - [ ] [Flexbox Froggy](https://flexboxfroggy.com/) and [CSS Grid Garden](https://cssgridgarden.com/) for CSS layout.
+  - [ ] [TodoMVC](https://todomvc.com/) and [JavaScript.info](https://javascript.info/) for JavaScript and DOM behavior.
+  - [ ] [Unsplash](https://unsplash.com/) and [NASA](https://www.nasa.gov/) for images and scrolling.
+  - [ ] [Wikimedia Commons](https://commons.wikimedia.org/) for public media files.
+  - [ ] [BrowserLeaks JavaScript](https://browserleaks.com/javascript), [Speedometer 3.1](https://browserbench.org/Speedometer3.1/), and [TestUFO](https://testufo.com/) for browser behavior and performance.
 - [ ] Fully support modern pages like (modern) Google, YouTube, GMail, X, etc.
 - [ ] Use libs/deps to support formats like JPEG XL/AVIF/etc.
 - [ ] Include example projects that uses the QWeb.Core as dep.
