@@ -1,4 +1,5 @@
 using QWeb.DOM.Duckling;
+using QWeb.Controls;
 using QWeb.Extensions;
 using System;
 using System.Collections.Generic;
@@ -10,25 +11,26 @@ namespace QWeb.Browsing
 {
     partial class QWebView
     {
-        Point lastContextPoint;
-
+        Point contextPoint;
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
 
         void AttachExtensionMenu(ContextMenuStrip menu)
         {
+            for (int i = menu.Items.Count - 1; i >= 0; i--)
+                if (menu.Items[i].Tag as string == "qweb-extension") menu.Items[i].Dispose();
+            contextPoint = PointToClient(Cursor.Position);
             ExtensionManager.Shared.Initialize();
-            var context = CreateExtensionContext(lastContextPoint);
             var items = ExtensionManager.Shared.BuildMenu();
             if (items.Count == 0) return;
-            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripSeparator { Tag = "qweb-extension" });
             foreach (var action in items)
             {
-                var item = new ToolStripMenuItem(action.Title);
+                var item = new ToolStripMenuItem(action.Title) { Tag = "qweb-extension" };
                 item.Click += (s, e) =>
                 {
-                    ExtensionManager.Shared.CurrentContext = CreateExtensionContext(lastContextPoint);
-                    action.Run();
-                    ExtensionManager.Shared.CurrentContext = null;
+                    ExtensionManager.Shared.CurrentContext = CreateExtensionContext(contextPoint);
+                    try { action.Run(); }
+                    finally { ExtensionManager.Shared.CurrentContext = null; }
                 };
                 menu.Items.Add(item);
             }
@@ -82,7 +84,23 @@ namespace QWeb.Browsing
         string GetSelectedText()
         {
             var focused = FindFocusedTextBox(Controls);
-            return focused == null ? "" : focused.SelectedText ?? "";
+            if (focused != null && !string.IsNullOrEmpty(focused.SelectedText)) return focused.SelectedText;
+            return FindSelectedLabel(Controls);
+        }
+
+        static string FindSelectedLabel(Control.ControlCollection controls)
+        {
+            foreach (Control control in controls)
+            {
+                var label = control as HtmlLabel;
+                if (label != null && !string.IsNullOrEmpty(label.SelectedText)) return label.SelectedText;
+                if (control.HasChildren)
+                {
+                    string selected = FindSelectedLabel(control.Controls);
+                    if (!string.IsNullOrEmpty(selected)) return selected;
+                }
+            }
+            return "";
         }
 
         static TextBoxBase FindFocusedTextBox(Control.ControlCollection controls)

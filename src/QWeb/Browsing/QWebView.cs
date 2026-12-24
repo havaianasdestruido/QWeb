@@ -715,11 +715,7 @@ namespace QWeb.Browsing
             return m;
         }
 
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            if (e.Button == MouseButtons.Right) lastContextPoint = e.Location;
-            Focus(); base.OnMouseDown(e);
-        }
+        protected override void OnMouseDown(MouseEventArgs e) { Focus(); base.OnMouseDown(e); }
 
         protected override bool IsInputKey(Keys keyData)
         {
