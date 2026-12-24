@@ -19,13 +19,13 @@ Build: `build.cmd` (Windows, Visual Studio 2022 C++ tools, and the .NET Framewor
 
 ## Screenshots
 
-| Home | IE-style interface | QWeb home page |
+| Previous interface | IE-style interface | QWeb home page |
 |---|---|---|
-| ![Home](docs/img/home.png) | ![IE-style interface](docs/img/home_ie-like.png) | ![QWeb home page](docs/img/home_qweb.png) |
+| ![Previous interface](docs/img/home_old-ui.png) | ![IE-style interface](docs/img/home_ie-like.png) | ![QWeb home page](docs/img/home_qweb.png) |
 
-| Previous interface | Hacker News | Wikipedia |
-|---|---|---|
-| ![Previous interface](docs/img/home_old-ui.png) | ![Hacker News](docs/img/hackernews.png) | ![Wikipedia](docs/img/wikipedia.png) |
+| Hacker News | Wikipedia |
+|---|---|
+| ![Hacker News](docs/img/hackernews.png) | ![Wikipedia](docs/img/wikipedia.png) |
 
 | LiteDDG search | My website |
 |---|---|
