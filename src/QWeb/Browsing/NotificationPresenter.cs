@@ -67,12 +67,17 @@ namespace QWeb.Browsing
                     AppId = "QWeb.QuackWeb"
                 };
                 var manager = new ToastManager(new NoOpLoggerFactory());
-                Task.Factory.StartNew(() => manager.ShowAsync(request))
-                    .Unwrap()
-                    .ContinueWith(task =>
-                    {
-                        if (task.IsFaulted) BrowserLog.Write("notification", "Desktop toast failed", task.Exception);
-                    }, TaskScheduler.Default);
+                Task<ToastResult> task = manager.ShowAsync(request);
+                task.ContinueWith(completed =>
+                {
+                    if (completed.IsFaulted)
+                        foreach (Exception failure in completed.Exception.Flatten().InnerExceptions)
+                            BrowserLog.Write("notification", "Desktop toast failed", failure);
+                    else if (completed.IsCanceled)
+                        BrowserLog.Write("notification", "Desktop toast was canceled");
+                    else
+                        BrowserLog.Write("notification", "Desktop toast completed; result=" + completed.Result);
+                }, TaskScheduler.Default);
             }
             catch (Exception ex) { BrowserLog.Write("notification", "Desktop toast failed", ex); }
         }
