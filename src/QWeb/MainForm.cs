@@ -48,10 +48,18 @@ namespace QWeb
         readonly ContextMenuStrip browserMenu = new ContextMenuStrip();
         readonly FlowLayoutPanel favBar = new FlowLayoutPanel { Height = 26, Dock = DockStyle.Top, WrapContents = false, Padding = new Padding(4, 1, 4, 0) };
         readonly Panel host = new Panel { Dock = DockStyle.Fill };
+        readonly Panel renderWarning = new Panel { Height = 42, Dock = DockStyle.Bottom, Visible = false, BackColor = Color.FromArgb(255, 153, 0) };
+        readonly Label renderWarningText = new Label { Dock = DockStyle.Fill, ForeColor = Color.Black, Font = new Font("Segoe UI", 8.25f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(8, 0, 4, 0) };
+        readonly FlowLayoutPanel renderWarningActions = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 420, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 6, 0, 3) };
+        readonly Button useLegacyRenderer = new Button { Text = "Use legacy as default", Width = 135, Height = 28, Margin = new Padding(3, 0, 3, 0) };
+        readonly Button keepCppRenderer = new Button { Text = "Keep experimental", Width = 123, Height = 28, Margin = new Padding(3, 0, 3, 0) };
+        readonly Button suppressRenderWarning = new Button { Text = "Don't warn me again", Width = 141, Height = 28, Margin = new Padding(3, 0, 3, 0) };
         readonly StatusStrip status = new StatusStrip { SizingGrip = false };
         readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft, Text = "Done" };
         readonly ToolStripDropDownButton zoomBtn = new ToolStripDropDownButton("100%");
         readonly List<QWebView> views = new List<QWebView>();
+        readonly Dictionary<QWebView, string> renderWarningSites = new Dictionary<QWebView, string>();
+        readonly HashSet<QWebView> renderWarningDismissed = new HashSet<QWebView>();
         readonly List<string[]> favorites = new List<string[]>();
         static readonly string FavFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "favorites.txt");
         static readonly string UiFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "ui-style.txt");
@@ -68,6 +76,7 @@ namespace QWeb
         ShellStyle shellStyle = ShellStyle.IeLike;
         ToolbarIconSet toolbarIconSet = ToolbarIconSet.InternetExplorer;
         bool darkMode;
+        bool renderWarningSuppressed;
         bool runInBackground = true;
         int notificationCheckMinutes = 5;
         readonly NotifyIcon tray = new NotifyIcon();
@@ -159,6 +168,12 @@ namespace QWeb
             status.BackColor = Color.FromArgb(240, 244, 250);
             zoomBtn.DropDownItems.AddRange(new[] { 50, 75, 100, 125, 150, 200, 300 }.Select(p => (ToolStripItem)new ToolStripMenuItem(p + "%", null, (s, e) => { if (Current != null) Current.ZoomFactor = p / 100f; })).ToArray());
             status.Items.AddRange(new ToolStripItem[] { statusText, zoomBtn });
+            renderWarningActions.Controls.AddRange(new Control[] { suppressRenderWarning, keepCppRenderer, useLegacyRenderer });
+            renderWarning.Controls.Add(renderWarningText);
+            renderWarning.Controls.Add(renderWarningActions);
+            useLegacyRenderer.Click += (s, e) => SetRenderBackend(false);
+            keepCppRenderer.Click += (s, e) => DismissRenderWarning();
+            suppressRenderWarning.Click += (s, e) => SuppressRenderWarning();
 
             Controls.Add(host);
             Controls.Add(ribbon);
@@ -167,6 +182,7 @@ namespace QWeb
             Controls.Add(ieToolbar);
             Controls.Add(ieMenu);
             Controls.Add(top);
+            Controls.Add(renderWarning);
             Controls.Add(status);
             top.Resize += (s, e) => LayoutTop();
             Resize += (s, e) => LayoutIE();
@@ -658,7 +674,13 @@ namespace QWeb
             var item = new TabItem { Tag = v };
             v.TitleChanged += (s, t) => { item.Title = t; tabs.Invalidate(); if (Current == v) SyncChrome(); };
             v.Navigated += (s, e) => { if (Current == v) SyncChrome(); };
-            v.Navigating += (s, u) => { if (Current == v) addr.Url = u.OriginalString; };
+            v.Navigating += (s, u) =>
+            {
+                renderWarningSites[v] = WarningSite(u);
+                renderWarningDismissed.Remove(v);
+                if (Current == v) addr.Url = u.OriginalString;
+                UpdateRenderWarning();
+            };
             v.LoadingChanged += (s, e) => { item.Loading = v.IsLoading; tabs.UpdateLoading(); if (Current == v) SyncChrome(); };
             v.StatusTextChanged += (s, t) => { if (Current == v) statusText.Text = t; };
             v.FaviconChanged += (s, e) => { item.Icon = v.Favicon; tabs.Invalidate(); if (Current == v) SyncChrome(); };
@@ -680,6 +702,8 @@ namespace QWeb
             if (i < 0 || i >= views.Count) return;
             if (views.Count == 1) { Close(); return; }
             QWebView v = views[i];
+            renderWarningSites.Remove(v);
+            renderWarningDismissed.Remove(v);
             views.RemoveAt(i);
             tabs.Tabs.RemoveAt(i);
             host.Controls.Remove(v);
@@ -693,7 +717,7 @@ namespace QWeb
         {
             for (int i = 0; i < views.Count; i++) views[i].Visible = i == tabs.SelectedIndex;
             QWebView v = Current;
-            if (v == null) return;
+            if (v == null) { UpdateRenderWarning(); return; }
             back.Enabled = v.CanGoBack;
             fwd.Enabled = v.CanGoForward;
             addr.Url = v.Url != null ? v.Url.OriginalString : "";
@@ -706,6 +730,7 @@ namespace QWeb
             dragArea.Text = v.DocumentTitle ?? "New tab";
             zoomBtn.Text = (int)Math.Round(v.ZoomFactor * 100) + "%";
             if (!v.IsLoading) statusText.Text = "Done";
+            UpdateRenderWarning();
             tabs.Invalidate();
             v.Focus();
         }
@@ -873,8 +898,11 @@ namespace QWeb
 
         void LoadRenderBackend()
         {
-            try { QWebView.UseCppTextRenderer = File.Exists(RenderBackendFile) && string.Equals(File.ReadAllText(RenderBackendFile).Trim(), "cpp", StringComparison.OrdinalIgnoreCase); }
-            catch (IOException) { QWebView.UseCppTextRenderer = false; }
+            string saved = "";
+            try { if (File.Exists(RenderBackendFile)) saved = File.ReadAllText(RenderBackendFile).Trim(); }
+            catch (IOException) { }
+            renderWarningSuppressed = string.Equals(saved, "cpp-no-warning", StringComparison.OrdinalIgnoreCase);
+            QWebView.UseCppTextRenderer = !string.Equals(saved, "csharp", StringComparison.OrdinalIgnoreCase) && NativeTextLayer.NativeBackendAvailable;
         }
 
         void SetRenderBackend(bool useCpp)
@@ -884,14 +912,57 @@ namespace QWeb
                 MessageBox.Show(this, "The C++ GDI text backend is not installed for this build. C# controls remain selected.", "QWeb rendering backend");
                 return;
             }
+            bool changed = QWebView.UseCppTextRenderer != useCpp;
             QWebView.UseCppTextRenderer = useCpp;
+            if (!useCpp) renderWarningSuppressed = false;
+            if (useCpp && changed) renderWarningDismissed.Clear();
+            SaveRenderBackend();
+            foreach (QWebView view in views) view.RefreshRenderer();
+            UpdateRenderWarning();
+        }
+
+        void SaveRenderBackend()
+        {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(RenderBackendFile));
-                File.WriteAllText(RenderBackendFile, useCpp ? "cpp" : "csharp");
+                File.WriteAllText(RenderBackendFile, !QWebView.UseCppTextRenderer ? "csharp" : renderWarningSuppressed ? "cpp-no-warning" : "cpp");
             }
             catch (IOException) { }
-            foreach (QWebView view in views) view.RefreshRenderer();
+        }
+
+        void DismissRenderWarning()
+        {
+            QWebView view = Current;
+            if (view != null) renderWarningDismissed.Add(view);
+            UpdateRenderWarning();
+        }
+
+        void SuppressRenderWarning()
+        {
+            renderWarningSuppressed = true;
+            SaveRenderBackend();
+            UpdateRenderWarning();
+        }
+
+        void UpdateRenderWarning()
+        {
+            QWebView view = Current;
+            string site;
+            bool show = QWebView.UseCppTextRenderer && !renderWarningSuppressed && view != null &&
+                renderWarningSites.TryGetValue(view, out site) && !renderWarningDismissed.Contains(view);
+            renderWarning.Visible = show;
+            if (!show) return;
+            site = renderWarningSites[view];
+            renderWarningText.Text = view.IsLoading
+                ? "Loading " + site + " — this page may be incompatible with the experimental C++ backend."
+                : "This page may be incompatible with the experimental C++ backend: " + site;
+        }
+
+        static string WarningSite(Uri uri)
+        {
+            if (uri == null) return "this page";
+            return uri.IsAbsoluteUri && !string.IsNullOrEmpty(uri.Host) ? uri.Host : uri.ToString();
         }
 
         void LoadBackgroundSettings()
