@@ -118,3 +118,5 @@ This is a network-filtering foundation, not full uBlock Origin parity. It curren
 - - [ ] Canvas API (Image editing, drawing, pixel manipulation, game rendering)
 - - [ ] WebRTC (Video calls, screen sharing, peer-to-peer communication)
 - - [ ] Gamepad API (for games, mostly)
+
+- From now on, include all reusable test scripts in scripts/tests/, following the existing Python, PowerShell, and Bash examples.
