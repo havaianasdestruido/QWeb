@@ -4,6 +4,21 @@
 
 Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\QWeb\bin\x64\Release\QWeb.exe`. Try `about:test`.
 
+
+## Screenshots
+
+| Home | IE-style interface | QWeb home page |
+|---|---|---|
+| ![Home](docs/img/home.png) | ![IE-style interface](docs/img/home_ie-like.png) | ![QWeb home page](docs/img/home_qweb.png) |
+
+| Previous interface | Hacker News | Wikipedia |
+|---|---|---|
+| ![Previous interface](docs/img/home_old-ui.png) | ![Hacker News](docs/img/hackernews.png) | ![Wikipedia](docs/img/wikipedia.png) |
+
+| LiteDDG search | My website |
+|---|---|
+| ![LiteDDG search](docs/img/liteddgsearch.png) | ![My website](docs/img/myownwebsite.png) |
+
 ## Layout
 - `QWeb.DOM.Duckling` (C#): DOM, tolerant HTML parser, CSS parser, cascade (UA sheet, hints, specificity, `var()`, shorthands, `@media` width).
 - `QWeb` (C#): chrome, networking, history, renderer.
