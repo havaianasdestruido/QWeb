@@ -315,19 +315,6 @@ namespace QWeb.Browsing
 
             FetchResult r = await Fetcher.FetchAsync(real, ct);
             ct.ThrowIfCancellationRequested();
-            Uri searchFallback;
-            string fallbackReason;
-            if (SearchFallback.TryGet(req, r, out searchFallback, out fallbackReason))
-            {
-                BrowserLog.Write("search-fallback", fallbackReason + "; " + req.Uri + " -> " + searchFallback);
-                return await BuildPageAsync(new NavRequest
-                {
-                    Uri = searchFallback,
-                    Referrer = req.Uri,
-                    PageUri = searchFallback,
-                    ResourceKind = ResourceKind.Document
-                }, ct);
-            }
             if (r.Status >= 400)
             {
                 string category = r.Status >= 500 ? "server" : r.Status >= 400 && r.Status < 500 ? "user" : "unknown";
