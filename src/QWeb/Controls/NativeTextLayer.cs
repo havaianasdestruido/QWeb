@@ -84,8 +84,15 @@ namespace QWeb.Controls
 
         public int AddRun(string text, Font font, Color color, bool underline, bool strike, Rectangle bounds)
         {
-            runs.Add(new Run { Text = text ?? "", Font = font, Color = color, Underline = underline,
-                Strike = strike, Bounds = bounds });
+            runs.Add(new Run
+            {
+                Text = text ?? "",
+                Font = font,
+                Color = color,
+                Underline = underline,
+                Strike = strike,
+                Bounds = bounds
+            });
             Invalidate(bounds);
             return runs.Count - 1;
         }
@@ -104,10 +111,20 @@ namespace QWeb.Controls
                     if (!fontHandles.TryGetValue(run.Font, out IntPtr fontHandle))
                         fontHandles[run.Font] = fontHandle = run.Font.ToHfont();
                     int start = run.SelectedStart < 0 || run.SelectedStart == run.SelectedEnd ? -1 : Math.Min(run.SelectedStart, run.SelectedEnd);
-                    native[i] = new NativeRun { Text = run.Text, Font = fontHandle, Color = run.Color.ToArgb(),
-                        X = run.Bounds.X, Y = run.Bounds.Y, Width = run.Bounds.Width, Height = run.Bounds.Height,
-                        Underline = run.Underline ? 1 : 0, Strike = run.Strike ? 1 : 0,
-                        SelectedStart = start, SelectedLength = start < 0 ? 0 : Math.Abs(run.SelectedEnd - run.SelectedStart) };
+                    native[i] = new NativeRun
+                    {
+                        Text = run.Text,
+                        Font = fontHandle,
+                        Color = run.Color.ToArgb(),
+                        X = run.Bounds.X,
+                        Y = run.Bounds.Y,
+                        Width = run.Bounds.Width,
+                        Height = run.Bounds.Height,
+                        Underline = run.Underline ? 1 : 0,
+                        Strike = run.Strike ? 1 : 0,
+                        SelectedStart = start,
+                        SelectedLength = start < 0 ? 0 : Math.Abs(run.SelectedEnd - run.SelectedStart)
+                    };
                 }
                 IntPtr dc = e.Graphics.GetHdc();
                 try { drawTextRuns(dc, native, native.Length); }

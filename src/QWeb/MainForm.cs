@@ -407,11 +407,11 @@ namespace QWeb
             tabs.BackColor = tabRow.BackColor;
             favBar.BackColor = darkMode ? Color.FromArgb(37, 37, 37) : classicChrome ? Color.FromArgb(239, 239, 239) : BrowserRibbon.Navy;
             foreach (Control c in favBar.Controls) if (c is Button b)
-            {
-                b.BackColor = favBar.BackColor;
-                b.ForeColor = darkMode ? Color.FromArgb(235, 235, 235) : classicChrome ? Color.FromArgb(40, 40, 40) : Color.White;
-                b.FlatAppearance.MouseOverBackColor = darkMode ? Color.FromArgb(55, 55, 55) : classicChrome ? Color.FromArgb(220, 225, 232) : Color.FromArgb(60, 100, 153);
-            }
+                {
+                    b.BackColor = favBar.BackColor;
+                    b.ForeColor = darkMode ? Color.FromArgb(235, 235, 235) : classicChrome ? Color.FromArgb(40, 40, 40) : Color.White;
+                    b.FlatAppearance.MouseOverBackColor = darkMode ? Color.FromArgb(55, 55, 55) : classicChrome ? Color.FromArgb(220, 225, 232) : Color.FromArgb(60, 100, 153);
+                }
             foreach (Button b in new[] { minimizeBtn, maximizeBtn, closeBtn })
             {
                 b.BackColor = darkMode ? Color.FromArgb(39, 39, 39) : classicChrome ? Color.FromArgb(218, 218, 218) : BrowserRibbon.Navy;

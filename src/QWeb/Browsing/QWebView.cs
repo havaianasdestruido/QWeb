@@ -532,8 +532,13 @@ namespace QWeb.Browsing
                     BrowserLog.Write("script-resource", "Loaded " + r.FinalUri + " status=" + r.Status +
                         " bytes=" + r.Data.Length + " deferred=" + deferred + " module=" + module +
                         " elapsedMs=" + elapsed.ElapsedMilliseconds);
-                    return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), SourceUrl = r.FinalUri.AbsoluteUri,
-                        Deferred = deferred, ModuleUrl = module ? u.AbsoluteUri : null };
+                    return new ScriptSource
+                    {
+                        Text = Fetcher.Decode(r.Data, r.Charset),
+                        SourceUrl = r.FinalUri.AbsoluteUri,
+                        Deferred = deferred,
+                        ModuleUrl = module ? u.AbsoluteUri : null
+                    };
                 }
             }
             catch (Exception ex) { BrowserLog.Write("script-resource", "Failed " + u, ex); return null; }
@@ -776,15 +781,15 @@ namespace QWeb.Browsing
             bool prevented = DispatchKeyboard("keydown", e);
             int page = Math.Max(40, ClientSize.Height - 40);
             if (!prevented) switch (e.KeyCode)
-            {
-                case Keys.Down: ScrollBy(48); e.Handled = true; break;
-                case Keys.Up: ScrollBy(-48); e.Handled = true; break;
-                case Keys.PageDown: ScrollBy(page); e.Handled = true; break;
-                case Keys.PageUp: ScrollBy(-page); e.Handled = true; break;
-                case Keys.Space: ScrollBy(e.Shift ? -page : page); e.Handled = true; break;
-                case Keys.Home: if (!e.Alt) { AutoScrollPosition = new Point(0, 0); e.Handled = true; } break;
-                case Keys.End: AutoScrollPosition = new Point(0, 1000000); e.Handled = true; break;
-            }
+                {
+                    case Keys.Down: ScrollBy(48); e.Handled = true; break;
+                    case Keys.Up: ScrollBy(-48); e.Handled = true; break;
+                    case Keys.PageDown: ScrollBy(page); e.Handled = true; break;
+                    case Keys.PageUp: ScrollBy(-page); e.Handled = true; break;
+                    case Keys.Space: ScrollBy(e.Shift ? -page : page); e.Handled = true; break;
+                    case Keys.Home: if (!e.Alt) { AutoScrollPosition = new Point(0, 0); e.Handled = true; } break;
+                    case Keys.End: AutoScrollPosition = new Point(0, 1000000); e.Handled = true; break;
+                }
             base.OnKeyDown(e);
         }
 
