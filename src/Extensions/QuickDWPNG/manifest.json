@@ -1,0 +1,1 @@
+{"id":"quickdwpng","name":"Quick Download Image as PNG","version":"1.0.0","description":"Right-click any image to convert and download it as PNG","author":"QWeb","main":"main.lua","permissions":["page","images","download","ui","contextMenu","http"],"contextMenu":[{"title":"Quick Download Image as PNG","where":"page","callback":"on_context_menu"}]}
