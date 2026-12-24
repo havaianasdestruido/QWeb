@@ -64,44 +64,43 @@ namespace QWeb.Extensions
         string Bootstrap()
         {
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("local api = qweb_api; qweb_api = nil");
-            sb.AppendLine("local menu = qweb_menu; qweb_menu = nil");
-            sb.AppendLine("os=nil; io=nil; package=nil; dofile=nil; loadfile=nil; require=nil; debug=nil;");
-            sb.AppendLine("function log(...) api:Log(table.concat({...}, ' ')) end");
-            sb.AppendLine("local function __list(text)");
-            sb.AppendLine("  local out = {}");
-            sb.AppendLine("  if type(text) == 'string' then for part in (text .. '\\n'):gmatch('([^\\n]+)\\n') do out[#out + 1] = part end end");
-            sb.AppendLine("  return out");
-            sb.AppendLine("end");
+            sb.AppendLine("local __api = (function(native, menuNative)");
+            sb.AppendLine("  local api = { log = function(...) local p = {}; for i=1,select('#', ...) do p[#p+1] = tostring(select(i, ...)) end; native:Log(table.concat(p, ' ')) end }");
             if (Manifest.Has(ExtensionPermissions.Page))
             {
-                sb.AppendLine("page = {");
-                sb.AppendLine("  url = function() return api:PageUrl() end,");
-                sb.AppendLine("  title = function() return api:PageTitle() end,");
-                sb.AppendLine("  text = function() return api:PageText() end,");
-                sb.AppendLine("  selected_text = function() return api:SelectedText() end,");
-                sb.AppendLine("  links = function() return __list(api:PageLinks()) end,");
-                sb.AppendLine("  images = function() return __list(api:PageImages()) end,");
-                sb.AppendLine("  context_tag = function() return api:ContextTag() end,");
-                sb.AppendLine("  context_src = function() return api:ContextSrc() end,");
-                sb.AppendLine("  context_href = function() return api:ContextHref() end,");
-                sb.AppendLine("  context_alt = function() return api:ContextAlt() end");
-                sb.AppendLine("}");
+                sb.AppendLine("  api.page = {");
+                sb.AppendLine("    url=function() return native:PageUrl() end, title=function() return native:PageTitle() end,");
+                sb.AppendLine("    text=function() return native:PageText() end, selected_text=function() return native:SelectedText() end,");
+                sb.AppendLine("    links=function() return native:PageLinks() end, images=function() return native:PageImages() end,");
+                sb.AppendLine("    context_tag=function() return native:ContextTag() end, context_src=function() return native:ContextSrc() end,");
+                sb.AppendLine("    context_href=function() return native:ContextHref() end, context_alt=function() return native:ContextAlt() end");
+                sb.AppendLine("  }");
             }
-            if (Manifest.Has(ExtensionPermissions.Clipboard))
-                sb.AppendLine("clipboard = { set_text = function(t) api:ClipboardSetText(t) end }");
-            if (Manifest.Has(ExtensionPermissions.Ui))
-                sb.AppendLine("ui = { alert = function(m) api:UiAlert(m) end, confirm = function(m) return api:UiConfirm(m) end }");
-            if (Manifest.Has(ExtensionPermissions.Http))
-                sb.AppendLine("http = { get = function(u) return api:HttpGet(u) end, get_bytes = function(u) return api:HttpGetBytes(u) end }");
-            if (Manifest.Has(ExtensionPermissions.Download))
-                sb.AppendLine("download = { save_bytes = function(d, n) return api:SaveBytes(d, n) end }");
-            if (Manifest.Has(ExtensionPermissions.Images))
-                sb.AppendLine("images = { to_png = function(d) return api:ImagesToPng(d) end }");
-            if (Manifest.Has(ExtensionPermissions.Images) && Manifest.Has(ExtensionPermissions.Download))
-                sb.AppendLine("images.convert_and_save = function(u, n) return api:ImagesConvertAndSave(u, n) end");
-            if (Manifest.Has(ExtensionPermissions.ContextMenu))
-                sb.AppendLine("context_menu = { add = function(t, cb) menu:RegisterMenu(t, cb) end }");
+            if (Manifest.Has(ExtensionPermissions.Clipboard)) sb.AppendLine("  api.clipboard = { set_text=function(t) return native:ClipboardSetText(t) end }");
+            if (Manifest.Has(ExtensionPermissions.Ui)) sb.AppendLine("  api.ui = { alert=function(m) return native:UiAlert(m) end, confirm=function(m) return native:UiConfirm(m) end }");
+            if (Manifest.Has(ExtensionPermissions.Http)) sb.AppendLine("  api.http = { get=function(u) return native:HttpGet(u) end, get_bytes=function(u) return native:HttpGetBytes(u) end }");
+            if (Manifest.Has(ExtensionPermissions.Download)) sb.AppendLine("  api.download = { save_bytes=function(d,n) return native:SaveBytes(d,n) end }");
+            if (Manifest.Has(ExtensionPermissions.Images)) sb.AppendLine("  api.images = { to_png=function(d) return native:ImagesToPng(d) end }");
+            if (Manifest.Has(ExtensionPermissions.Images) && Manifest.Has(ExtensionPermissions.Download) && Manifest.Has(ExtensionPermissions.Http)) sb.AppendLine("  api.images.convert_and_save=function(u,n) return native:ImagesConvertAndSave(u,n) end");
+            if (Manifest.Has(ExtensionPermissions.ContextMenu)) sb.AppendLine("  api.context_menu = { add=function(t,cb) return menuNative:RegisterMenu(t,cb) end }");
+            sb.AppendLine("  return api");
+            sb.AppendLine("end)(qweb_api, qweb_menu)");
+            sb.AppendLine("qweb_api=nil; qweb_menu=nil; os=nil; io=nil; package=nil; dofile=nil; loadfile=nil; load=nil; loadstring=nil; require=nil; import=nil; luanet=nil; debug=nil; getfenv=nil; setfenv=nil; collectgarbage=nil;");
+            sb.AppendLine("function log(...) return __api.log(...) end");
+            sb.AppendLine("api = __api; __api = nil");
+            if (Manifest.Has(ExtensionPermissions.Page))
+            {
+                sb.AppendLine("local function __list(text) local out = {}; if type(text)=='string' then for part in (text .. '\\n'):gmatch('([^\\n]+)\\n') do out[#out+1]=part end end; return out end");
+                sb.AppendLine("page = { url=api.page.url, title=api.page.title, text=api.page.text, selected_text=api.page.selected_text,");
+                sb.AppendLine("  links=function() return __list(api.page.links()) end, images=function() return __list(api.page.images()) end,");
+                sb.AppendLine("  context_tag=api.page.context_tag, context_src=api.page.context_src, context_href=api.page.context_href, context_alt=api.page.context_alt }");
+            }
+            if (Manifest.Has(ExtensionPermissions.Clipboard)) sb.AppendLine("clipboard = api.clipboard");
+            if (Manifest.Has(ExtensionPermissions.Ui)) sb.AppendLine("ui = api.ui");
+            if (Manifest.Has(ExtensionPermissions.Http)) sb.AppendLine("http = api.http");
+            if (Manifest.Has(ExtensionPermissions.Download)) sb.AppendLine("download = api.download");
+            if (Manifest.Has(ExtensionPermissions.Images)) sb.AppendLine("images = api.images");
+            if (Manifest.Has(ExtensionPermissions.ContextMenu)) sb.AppendLine("context_menu = api.context_menu");
             return sb.ToString();
         }
 

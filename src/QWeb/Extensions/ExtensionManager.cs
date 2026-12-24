@@ -96,10 +96,13 @@ namespace QWeb.Extensions
         public ExtensionRuntime Load(ExtensionManifest manifest, string mainSource, string label, bool interactive)
         {
             if (runtimes.ContainsKey(manifest.Id)) return runtimes[manifest.Id];
+            bool previouslyEnabled;
+            if (interactive && enabled.TryGetValue(manifest.Id, out previouslyEnabled) && !previouslyEnabled) return null;
             string signature = string.Join(",", manifest.DeclaredPermissions.OrderBy(p => p, StringComparer.Ordinal));
-            bool allow = !interactive;
             string previous;
-            if (interactive && (!accepted.TryGetValue(manifest.Id, out previous) || previous != signature))
+            bool hasAcceptedPermissions = accepted.TryGetValue(manifest.Id, out previous) && previous == signature;
+            bool allow = !interactive || hasAcceptedPermissions;
+            if (interactive && !hasAcceptedPermissions)
                 allow = PromptForPermissions(manifest);
             if (!allow)
             {
@@ -178,9 +181,54 @@ namespace QWeb.Extensions
 
         public void SetEnabled(string id, bool value)
         {
+            if (value && !runtimes.ContainsKey(id))
+            {
+                enabled[id] = true;
+                LoadById(id, true);
+                return;
+            }
             enabled[id] = value;
             if (!value && runtimes.ContainsKey(id)) { runtimes[id].Dispose(); runtimes.Remove(id); }
             SaveState();
+        }
+
+        void LoadById(string id, bool interactive)
+        {
+            var assembly = typeof(ExtensionManager).Assembly;
+            foreach (string name in assembly.GetManifestResourceNames()
+                .Where(n => n.StartsWith("QWeb.Extensions.BuiltIn.", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+            {
+                using (var stream = assembly.GetManifestResourceStream(name))
+                    if (TryLoadMatching(stream, id, interactive)) return;
+            }
+            if (Directory.Exists(ExtensionDirectory))
+                foreach (string file in Directory.GetFiles(ExtensionDirectory, "*.zip"))
+                {
+                    using (var stream = File.OpenRead(file))
+                        if (TryLoadMatching(stream, id, interactive)) return;
+                }
+            enabled[id] = false;
+            SaveState();
+        }
+
+        static bool TryLoadMatching(Stream stream, string id, bool interactive)
+        {
+            try
+            {
+                using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, true))
+                {
+                    var entry = FindEntry(archive, "manifest.json");
+                    if (entry == null) return false;
+                    using (var reader = new StreamReader(entry.Open(), Encoding.UTF8))
+                    {
+                        var m = ExtensionManifest.Parse(reader.ReadToEnd());
+                        if (!string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase)) return false;
+                    }
+                }
+                stream.Position = 0;
+                return ExtensionManager.Shared.LoadZip(stream, id, interactive) != null;
+            }
+            catch (Exception ex) { BrowserLog.Write("extension", "Could not enable " + id, ex); return false; }
         }
 
         public bool IsEnabled(string id)
