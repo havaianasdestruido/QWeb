@@ -85,7 +85,8 @@ This is a network-filtering foundation, not full uBlock Origin parity. It curren
 - - [ ] Examples of usage with Python
 - [ ] Support modern browser APIs
 - - [ ] IndexedDB
-  - [ ] Service Workers
-  - [ ] MediaDevices API (Camera, microphone, and media-device selection)
-  - [ ] Canvas API (Image editing, drawing, pixel manipulation, game rendering)
-  - [ ] WebRTC (Video calls, screen sharing, peer-to-peer communication)
+- - [ ] Service Workers
+- - [ ] MediaDevices API (Camera, microphone, and media-device selection)
+- - [ ] Canvas API (Image editing, drawing, pixel manipulation, game rendering)
+- - [ ] WebRTC (Video calls, screen sharing, peer-to-peer communication)
+- - [ ] Gamepad API (for games, mostly)
