@@ -17,7 +17,7 @@ namespace QWeb.DOM.Duckling
         private static readonly string UaCss = string.Join("\n", new[] {
             "head,link,meta,script,style,title,base,template,datalist,noembed,noscript,area,param,source,track,colgroup,col,[hidden]{display:none}",
             "html,body{display:block}", "body{margin:8px}",
-            "address,article,aside,blockquote,center,dd,details,dialog,dir,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hgroup,hr,main,menu,nav,ol,p,pre,section,summary,ul,legend,noscript,optgroup{display:block}",
+            "address,article,aside,blockquote,center,dd,details,dialog,dir,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3,h4,h5,h6,header,hgroup,hr,main,menu,nav,ol,p,pre,section,summary,ul,legend,optgroup{display:block}",
             "li{display:list-item}", "table{display:table;border-spacing:2px}",
             "thead{display:table-header-group}tbody{display:table-row-group}tfoot{display:table-footer-group}",
             "tr{display:table-row}td,th{display:table-cell;padding:1px}caption{display:table-caption}",

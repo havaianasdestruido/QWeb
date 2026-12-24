@@ -23,7 +23,7 @@ namespace QWeb.Browsing
     public sealed partial class QWebView : Panel
     {
         sealed class CssSource { public string Text; public Uri Base; }
-        sealed class ScriptSource { public string Text; public bool Deferred; public string ModuleUrl; }
+        sealed class ScriptSource { public string Text; public string SourceUrl; public bool Deferred; public string ModuleUrl; }
 
         sealed class PageData
         {
@@ -315,6 +315,19 @@ namespace QWeb.Browsing
 
             FetchResult r = await Fetcher.FetchAsync(real, ct);
             ct.ThrowIfCancellationRequested();
+            Uri searchFallback;
+            string fallbackReason;
+            if (SearchFallback.TryGet(req, r, out searchFallback, out fallbackReason))
+            {
+                BrowserLog.Write("search-fallback", fallbackReason + "; " + req.Uri + " -> " + searchFallback);
+                return await BuildPageAsync(new NavRequest
+                {
+                    Uri = searchFallback,
+                    Referrer = req.Uri,
+                    PageUri = searchFallback,
+                    ResourceKind = ResourceKind.Document
+                }, ct);
+            }
             if (r.Status >= 400)
             {
                 string category = r.Status >= 500 ? "server" : r.Status >= 400 && r.Status < 500 ? "user" : "unknown";
@@ -434,6 +447,7 @@ namespace QWeb.Browsing
                         scripts.Add(Task.FromResult(new ScriptSource
                         {
                             Text = el.TextContent(),
+                            SourceUrl = "inline#" + scripts.Count,
                             Deferred = deferred,
                             ModuleUrl = module ? new UriBuilder(doc.BaseUri) { Fragment = "inline-module-" + scripts.Count }.Uri.AbsoluteUri : null
                         }));
@@ -471,7 +485,9 @@ namespace QWeb.Browsing
             foreach (CssStylesheet s in p.Sheets) if (s.HasMedia) p.HasMedia = true;
             await Task.Run(() => StyleEngine.Apply(doc, p.Sheets), ct);
             BrowserLog.Write("document", "Prepared " + shownUri + " nodes=" + doc.Root.Descendants().Count() +
-                " stylesheets=" + p.Sheets.Count + " scripts=" + p.Scripts.Count + " elapsedMs=" + parseClock.ElapsedMilliseconds);
+                " stylesheets=" + p.Sheets.Count + " scripts=" + p.Scripts.Count +
+                " noscript=" + doc.Root.Descendants().Count(e => e.TagName == "noscript") +
+                " elapsedMs=" + parseClock.ElapsedMilliseconds);
             return p;
         }
 
@@ -484,6 +500,7 @@ namespace QWeb.Browsing
 
         static async Task<CssSource> FetchCssAsync(Uri u, Uri referrer, CancellationToken ct)
         {
+            var elapsed = Stopwatch.StartNew();
             try
             {
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -491,6 +508,7 @@ namespace QWeb.Browsing
                     linked.CancelAfter(15000);
                     FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer, PageUri = referrer, ResourceKind = ResourceKind.Stylesheet }, linked.Token);
                     if (r.Status >= 400) { BrowserLog.Write("stylesheet", "HTTP " + r.Status + " " + u); return null; }
+                    BrowserLog.Write("stylesheet", "Loaded " + r.FinalUri + " bytes=" + r.Data.Length + " elapsedMs=" + elapsed.ElapsedMilliseconds);
                     return new CssSource { Text = Fetcher.Decode(r.Data, r.Charset), Base = r.FinalUri };
                 }
             }
@@ -499,13 +517,18 @@ namespace QWeb.Browsing
 
         static async Task<ScriptSource> FetchScriptAsync(Uri u, Uri referrer, bool deferred, bool module, CancellationToken ct)
         {
+            var elapsed = Stopwatch.StartNew();
             try
             {
                 using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     linked.CancelAfter(15000);
                     FetchResult r = await Fetcher.FetchAsync(new NavRequest { Uri = u, Referrer = referrer, PageUri = referrer, ResourceKind = ResourceKind.Script }, linked.Token);
-                    return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), Deferred = deferred, ModuleUrl = module ? u.AbsoluteUri : null };
+                    BrowserLog.Write("script-resource", "Loaded " + r.FinalUri + " status=" + r.Status +
+                        " bytes=" + r.Data.Length + " deferred=" + deferred + " module=" + module +
+                        " elapsedMs=" + elapsed.ElapsedMilliseconds);
+                    return new ScriptSource { Text = Fetcher.Decode(r.Data, r.Charset), SourceUrl = r.FinalUri.AbsoluteUri,
+                        Deferred = deferred, ModuleUrl = module ? u.AbsoluteUri : null };
                 }
             }
             catch (Exception ex) { BrowserLog.Write("script-resource", "Failed " + u, ex); return null; }
@@ -611,6 +634,8 @@ namespace QWeb.Browsing
                 while (scripts.Count > 0)
                 {
                     ScriptSource script = scripts.Dequeue();
+                    BrowserLog.Write("javascript", "Execute source=" + script.SourceUrl + " bytes=" + Encoding.UTF8.GetByteCount(script.Text ?? "") +
+                        " deferred=" + script.Deferred + " module=" + (script.ModuleUrl != null));
                     if (script.ModuleUrl != null)
                     {
                         p.Runtime.ExecuteModule(script.ModuleUrl, script.Text, next);
@@ -637,6 +662,7 @@ namespace QWeb.Browsing
                 int seconds;
                 if (!int.TryParse(mt.Groups[1].Value, out seconds)) return;
                 refreshTarget = target;
+                BrowserLog.Write("navigation", "Meta refresh delaySeconds=" + mt.Groups[1].Value + " target=" + target);
                 refreshTimer.Interval = (int)Math.Max(100, Math.Min(86400000L, (long)seconds * 1000));
                 refreshTimer.Start();
                 return;
