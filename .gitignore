@@ -88,6 +88,21 @@ project.fragment.lock.json
 artifacts/
 .artifacts/
 
+# Local scratch output
+/tmp/
+
+# Operating system metadata
+.DS_Store
+._*
+[Tt]humbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# Crash dumps and native diagnostics
+*.dmp
+*.stackdump
+*.etl
+
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
 
