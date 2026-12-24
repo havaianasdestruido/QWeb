@@ -2,6 +2,18 @@
 
 .NET Framework 4.6.2 browser. IE11-style chrome. Every DOM element becomes a real Win32 control.
 
+My original intent with this project if to write a browser from scratch and make it be able to daily drive modern, Web 3.0 websites, even on low-end hardware on EOL systems.
+
+In other words, my play is to make this behave like Chrome on Windows 7 and use less than half a gigabyte of RAM. <!-- half a gigabyte of Dedotated Wam -->
+
+This browser main idea is to make a Internet Explorer-like UI but with a better engine and with many baked-in additions, the main additions i added that its a MUST USE are:
+
+- Built-in Adblocker, using the same lists as UBlock Origin
+- Cookie backup support and cross-browser importing
+- many others...
+
+_Also, did i mention that all DOM is rendered as WIN32 controls?_
+
 Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\QWeb\bin\x64\Release\QWeb.exe`. Try `about:test`.
 
 
@@ -76,3 +88,20 @@ Cookie policy is configurable under **Tools → Privacy and data**: allow all co
 The default Basic, Balanced, and Strict presets use [EasyList](https://easylist.to/easylist/easylist.txt), [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt), and [Fanboy's Annoyance List](https://secure.fanboy.co.nz/fanboy-annoyance.txt), respectively. Lists and settings are stored under `%LOCALAPPDATA%\QWeb\filters`.
 
 This is a network-filtering foundation, not full uBlock Origin parity. It currently skips cosmetic filters, HTML filters, scriptlets, redirects, CSP/header modifiers, and advanced dynamic-firewall rules. Unsupported rule options are ignored when a list is loaded. The native checker reports against the same loaded rules as the browser.
+
+## TODO
+
+- [ ] Fully support modern pages like (modern) Google, YouTube, GMail, X, etc.
+- [ ] Use libs/deps to support formats like JPEG XL/AVIF/etc.
+- [ ] Include example projects that uses the QWeb.Core as dep.
+- - [ ] Examples of usage with VB.Net
+- - [ ] Examples of usage with Rust
+- - [ ] Examples of usage with Go
+- - [ ] Examples of usage with Python
+- [ ] Support modern browser APIs
+- - [ ] IndexedDB
+- - [ ] Service Workers
+- - [ ] MediaDevices API (Camera, microphone, and media-device selection)
+- - [ ] Canvas API (Image editing, drawing, pixel manipulation, game rendering)
+- - [ ] WebRTC (Video calls, screen sharing, peer-to-peer communication)
+- - [ ] Gamepad API (for games, mostly)
