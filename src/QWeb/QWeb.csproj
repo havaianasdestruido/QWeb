@@ -31,6 +31,7 @@
   <ItemGroup>
     <ProjectReference Include="..\QWeb.DOM.Duckling\QWeb.DOM.Duckling.csproj" />
     <ProjectReference Include="..\QWeb.JS.Duckling\QWeb.JS.Duckling.csproj" />
+    <ProjectReference Include="..\QWeb.Lua.Duckling\QWeb.Lua.Duckling.csproj" />
     <ProjectReference Include="..\QWeb.Filtering\QWeb.Filtering.csproj" />
     <ProjectReference Include="..\QWeb.AdBlock\QWeb.AdBlock.csproj" />
   </ItemGroup>
@@ -38,7 +39,6 @@
   <ItemGroup>
     <PackageReference Include="DesktopToast" Version="0.7.0-alpha" />
     <PackageReference Include="NLog" Version="6.2.2" />
-    <PackageReference Include="NLua" Version="1.7.9" />
     <PackageReference Include="SixLabors.ImageSharp" Version="2.1.10" />
   </ItemGroup>
 
