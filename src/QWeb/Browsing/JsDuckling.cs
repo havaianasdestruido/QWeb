@@ -31,6 +31,7 @@ namespace QWeb.Browsing
         readonly Action<Uri> navigate;
         readonly Action<BrowserNotificationEventArgs> notification;
         readonly Func<string, string> requestNotificationPermission;
+        readonly Func<Point> screenPosition;
         static readonly Dictionary<string, Dictionary<string, string>> storage =
             new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         bool active;
@@ -39,11 +40,12 @@ namespace QWeb.Browsing
         public JsDuckling(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null,
             Action titleChanged = null, Action<Uri> navigate = null, Func<DomElement, Rectangle> geometry = null,
             Func<Size> viewport = null, Action<BrowserNotificationEventArgs> notification = null,
-            Func<string, string> requestNotificationPermission = null)
+            Func<string, string> requestNotificationPermission = null, Func<Point> screenPosition = null)
         {
             this.navigate = navigate;
             this.notification = notification;
             this.requestNotificationPermission = requestNotificationPermission;
+            this.screenPosition = screenPosition;
             dom = new ScriptDom(document, form, changed, focus, titleChanged, geometry);
             baseUri = document.BaseUri ?? new Uri("about:blank");
             engine = new JavaScriptEngine(baseUri, LoadModuleAsync);
@@ -65,6 +67,8 @@ namespace QWeb.Browsing
                 Size size = viewport != null ? viewport() : new Size(CssValues.ViewportWidth, CssValues.ViewportHeight);
                 return axis == "width" ? size.Width : size.Height;
             }));
+            engine.SetValue("__screenX", new Func<int>(() => FindScreenPosition().X));
+            engine.SetValue("__screenY", new Func<int>(() => FindScreenPosition().Y));
             engine.SetValue("__navigate", new Action<string>(Navigate));
             engine.SetValue("__storage", new Func<string, string, string, string>(Storage));
             engine.SetValue("__fetch", new Action<int, string, string, string>(Fetch));
@@ -102,6 +106,13 @@ namespace QWeb.Browsing
                     using (var reader = new StreamReader(stream)) engine.Execute(reader.ReadToEnd());
                 }
             }
+        }
+
+        Point FindScreenPosition()
+        {
+            // The script runtime is owned by QWebView; the containing top-level form
+            // supplies the browser window's screen position when one exists.
+            return screenPosition != null ? screenPosition() : Point.Empty;
         }
 
         string GetNotificationPermission(string origin)

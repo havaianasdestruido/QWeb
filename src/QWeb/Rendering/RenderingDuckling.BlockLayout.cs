@@ -225,9 +225,12 @@ namespace QWeb.Rendering
                 x += item.Width + gap + extraGap;
             }
             string align = S(e, "align-items") ?? "stretch";
-            if (TryLen(S(e, "height"), e, -1, out float explicitHeight))
+            string heightValue = S(e, "height");
+            bool viewportHeight = e == ctx.Doc.Body && string.Equals(heightValue, "100%", StringComparison.OrdinalIgnoreCase);
+            float explicitHeight = 0;
+            if (viewportHeight || TryLen(heightValue, e, -1, out explicitHeight))
             {
-                int target = (int)Math.Round(explicitHeight);
+                int target = viewportHeight ? (int)Math.Round(CssValues.ViewportHeight * zoom) : (int)Math.Round(explicitHeight);
                 if (S(e, "box-sizing") == "border-box")
                     target -= PxPos(e, "padding-top", width) + PxPos(e, "padding-bottom", width) + BorderW(e, "top") + BorderW(e, "bottom");
                 maxH = Math.Max(maxH, target);

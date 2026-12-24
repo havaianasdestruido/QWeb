@@ -1,6 +1,10 @@
 window.navigator = { userAgent: __userAgent, appVersion: __userAgent.replace(/^Mozilla\//, ""), platform: "Win32", language: "en-US", languages: ["en-US"], onLine: true };
 window.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1040, colorDepth: 24, pixelDepth: 24,
     orientation: { type: "landscape-primary", angle: 0 } };
+Object.defineProperties(window, {
+    screenX: {get: () => __screenX(), configurable: true}, screenY: {get: () => __screenY(), configurable: true},
+    screenLeft: {get: () => window.screenX, configurable: true}, screenTop: {get: () => window.screenY, configurable: true}
+});
 function __urlParts(value) {
     let match = String(value).match(/^([a-z][a-z\d+.-]*:)(?:\/\/([^/?#]*))?([^?#]*)(\?[^#]*)?(#.*)?$/i);
     if (!match) throw new TypeError("Invalid URL");

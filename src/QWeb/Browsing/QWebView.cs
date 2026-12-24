@@ -586,7 +586,8 @@ namespace QWeb.Browsing
                     return Rectangle.Round(new RectangleF(rect.X / zoom, rect.Y / zoom, rect.Width / zoom, rect.Height / zoom));
                 }, () => new Size(Math.Max(1, (int)(ClientSize.Width / zoom)), Math.Max(1, (int)(ClientSize.Height / zoom))),
                 n => NotificationRequested?.Invoke(this, n),
-                origin => RequestNotificationPermission == null ? "denied" : RequestNotificationPermission(origin));
+                origin => RequestNotificationPermission == null ? "denied" : RequestNotificationPermission(origin),
+                () => { Form owner = FindForm(); return owner == null ? Point.Empty : owner.Location; });
                 scriptPages.Add(p);
                 p.Runtime.Activate();
                 RunScripts(p);
