@@ -21,6 +21,7 @@ namespace QWeb.Rendering
         public Func<DomElement, string, bool> Dispatch;
         public Action<DomElement> FormReset;
         public Action<string> HoverText;
+        public bool UseCppTextRenderer;
     }
 
     internal static class Fonts

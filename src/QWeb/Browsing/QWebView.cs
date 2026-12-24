@@ -22,6 +22,7 @@ namespace QWeb.Browsing
     /// </summary>
     public sealed partial class QWebView : Panel
     {
+        public static bool UseCppTextRenderer { get; set; }
         sealed class CssSource { public string Text; public Uri Base; }
         sealed class ScriptSource { public string Text; public string SourceUrl; public bool Deferred; public string ModuleUrl; }
 
@@ -251,6 +252,8 @@ namespace QWeb.Browsing
             if (index < 0) return;
             var ignore = LoadAsync(history[index].Request, 2, history[index]);
         }
+
+        public void RefreshRenderer() { Render(ScrollY); }
 
         public void Stop()
         {

@@ -19,6 +19,7 @@ class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (Array.IndexOf(args, "--perf") >= 0) { PerformanceBenchmark.Run(); return; }
         int siteIndex = Array.IndexOf(args, "--site");
         if (siteIndex >= 0 && siteIndex + 1 < args.Length)
         {
@@ -43,19 +44,19 @@ class Program
         StyleEngine.Apply(legendDoc, new List<CssStylesheet>());
         using (var root = new RenderingDuckling(new RenderContext { Doc = legendDoc, Form = new FormState() }).Build(500, out int legendHeight))
         {
-            var labels = new List<HtmlLabel>();
-            CollectLabels(root, labels);
-            Check(labels.Count >= 2 && Math.Abs(labels[0].Top - labels[1].Top) < 4, "mixed-font legend stays on one line");
+            var runs = new List<Rectangle>();
+            CollectTextRuns(root, runs);
+            Check(runs.Count >= 2 && Math.Abs(runs[0].Top - runs[1].Top) < 4, "mixed-font legend stays on one line");
         }
         var justifyDoc = HtmlParser.Parse("<div style='width:130px;text-align:justify'>one two three four five six seven eight nine ten</div>");
         StyleEngine.Apply(justifyDoc, new List<CssStylesheet>());
         using (var root = new RenderingDuckling(new RenderContext { Doc = justifyDoc, Form = new FormState() }).Build(500, out int justifyHeight))
         {
-            var labels = new List<HtmlLabel>();
-            CollectLabels(root, labels);
-            Check(labels.Count > 2 && labels[0].Top == labels[1].Top, "justified wrapped line");
+            var runs = new List<Rectangle>();
+            CollectTextRuns(root, runs);
+            Check(runs.Count > 2 && runs[0].Top == runs[1].Top, "justified wrapped line");
             int right = 0;
-            foreach (var label in labels) if (label.Top == labels[0].Top) right = Math.Max(right, label.Right);
+            foreach (Rectangle bounds in runs) if (bounds.Top == runs[0].Top) right = Math.Max(right, bounds.Right);
             Check(right >= 128, "justified line fills width");
         }
         var implicitHead = HtmlParser.Parse("<title>Example</title><style>p{color:red}</style><p>Body</p>");
@@ -201,10 +202,12 @@ class Program
         return null;
     }
 
-    static void CollectLabels(Control root, List<HtmlLabel> labels)
+    static void CollectTextRuns(Control root, List<Rectangle> runs)
     {
-        if (root is HtmlLabel label) labels.Add(label);
-        foreach (Control child in root.Controls) CollectLabels(child, labels);
+        if (root is HtmlLabel label) runs.Add(label.Bounds);
+        if (root is QWeb.Controls.NativeTextLayer layer)
+            for (int i = 0; i < layer.RunCount; i++) runs.Add(layer.GetRunBounds(i));
+        foreach (Control child in root.Controls) CollectTextRuns(child, runs);
     }
 
     static void RenderSite(string address, int delay = 1500)

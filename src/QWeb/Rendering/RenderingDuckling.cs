@@ -59,6 +59,8 @@ namespace QWeb.Rendering
         Control root;
         readonly Dictionary<Font, Dictionary<string, int>> measureCache = new Dictionary<Font, Dictionary<string, int>>();
         readonly Dictionary<DomElement, TextStyle> textStyles = new Dictionary<DomElement, TextStyle>();
+        readonly Dictionary<Control, NativeTextLayer> textLayers = new Dictionary<Control, NativeTextLayer>();
+        readonly Dictionary<NativeTextLayer, List<Item>> textLayerItems = new Dictionary<NativeTextLayer, List<Item>>();
         readonly List<AnchorRef> anchorRefs = new List<AnchorRef>();
         readonly Dictionary<DomElement, Control> controlsByElement = new Dictionary<DomElement, Control>();
         readonly List<KeyValuePair<Control, int>> fixedBoxes = new List<KeyValuePair<Control, int>>();
@@ -144,6 +146,13 @@ namespace QWeb.Rendering
             Control control;
             var text = element != null && controlsByElement.TryGetValue(element, out control) ? control as TextBoxBase : null;
             return text == null ? new[] { -1, 0 } : new[] { text.SelectionStart, text.SelectionLength };
+        }
+
+        public string SelectedText()
+        {
+            foreach (NativeTextLayer layer in textLayers.Values)
+                if (!string.IsNullOrEmpty(layer.SelectedText)) return layer.SelectedText;
+            return "";
         }
 
         public readonly Dictionary<string, int> Anchors = new Dictionary<string, int>();

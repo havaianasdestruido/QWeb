@@ -198,6 +198,7 @@ namespace QWeb.Browsing
             int fullW = ClientSize.Width + (VScroll ? sbw : 0);
             int viewH = ClientSize.Height;
             RenderContext ctx = MakeContext();
+            ctx.UseCppTextRenderer = UseCppTextRenderer;
 
             bool needScroll = lastNeededScroll;
             int h;
@@ -231,6 +232,7 @@ namespace QWeb.Browsing
             if (scrollY > 0) AutoScrollPosition = new Point(0, scrollY);
             BrowserLog.Write("render", "url=" + page.FinalUri + " viewport=" + ClientSize.Width + "x" + viewH +
                 " contentHeight=" + h + " scroll=" + needScroll + " controls=" + r.ControlCount +
+                " textBackend=" + (ctx.UseCppTextRenderer ? "cpp-gdi" : "csharp-controls") +
                 " elapsedMs=" + renderClock.ElapsedMilliseconds);
             renderer?.ScrollFixed(ScrollY);
             renderer?.RestoreFocus(focused, selection[0], selection[1]);

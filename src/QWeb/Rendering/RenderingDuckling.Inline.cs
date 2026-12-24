@@ -390,18 +390,56 @@ namespace QWeb.Rendering
                 }
                 string txt = sb.ToString();
                 int gw = Measure(txt, it.Font) + 1;
-                HtmlLabel lbl = MakeLabel(it, txt);
-                lbl.SetBounds(left + offset + it.X, baselineY - TextBaseline(it.Font), gw, it.Font.Height);
-                cont.Controls.Add(lbl);
+                var textBounds = new Rectangle(left + offset + it.X, baselineY - TextBaseline(it.Font), gw, it.Font.Height);
+                if (ctx.UseCppTextRenderer)
+                {
+                    NativeTextLayer layer = TextLayer(cont);
+                    layer.AddRun(txt, it.Font, it.Color, it.Under, it.Strike, textBounds);
+                    textLayerItems[layer].Add(new Item { Link = it.Link, LinkUri = it.LinkUri, LabelEl = it.LabelEl });
+                }
+                else
+                {
+                    HtmlLabel label = MakeLabel(it, txt);
+                    label.SetBounds(textBounds.X, textBounds.Y, textBounds.Width, textBounds.Height);
+                    cont.Controls.Add(label);
+                }
                 for (DomElement el = it.Element; el != null; el = el.Parent)
                 {
                     if (IsBlock(Display(el))) break;
-                    RememberBounds(el, cont, lbl.Bounds);
+                    RememberBounds(el, cont, textBounds);
                 }
                 controlCount++;
                 i = j + 1;
             }
             return lineH;
+        }
+
+        NativeTextLayer TextLayer(Control host)
+        {
+            if (textLayers.TryGetValue(host, out NativeTextLayer layer)) return layer;
+            layer = new NativeTextLayer { Dock = DockStyle.Fill };
+            var targets = new List<Item>();
+            textLayers[host] = layer;
+            textLayerItems[layer] = targets;
+            layer.RunClicked += (s, e) =>
+            {
+                if (e.RunIndex < 0 || e.RunIndex >= targets.Count) return;
+                Item item = targets[e.RunIndex];
+                if (item.Link != null && item.LinkUri != null) ctx.LinkClicked(item.Link, item.LinkUri, Control.ModifierKeys);
+                else if (item.LabelEl != null) FocusLabelTarget(item.LabelEl);
+            };
+            layer.RunHovered += (s, e) =>
+            {
+                if (e.RunIndex < 0 || e.RunIndex >= targets.Count) ctx.HoverText(null);
+                else
+                {
+                    Item item = targets[e.RunIndex];
+                    ctx.HoverText(item.LinkUri != null ? item.LinkUri.ToString() : item.Link?.GetAttribute("href"));
+                }
+            };
+            host.Controls.Add(layer);
+            layer.SendToBack();
+            return layer;
         }
 
         static int TextBaseline(Font font)

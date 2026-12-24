@@ -57,6 +57,7 @@ namespace QWeb
         static readonly string UiFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "ui-style.txt");
         static readonly string ToolbarIconFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "toolbar-icons.txt");
         static readonly string ThemeFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "theme.txt");
+        static readonly string RenderBackendFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "render-backend.txt");
         static readonly string BackgroundFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QWeb", "background-notifications.txt");
         static readonly string LegacyProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NativeBrowser");
         enum ShellStyle { IeLike, OldUi, QWeb }
@@ -123,6 +124,7 @@ namespace QWeb
             KeyPreview = true;
             Font = new Font("Segoe UI", 9f);
             LoadUiStyle();
+            LoadRenderBackend();
             LoadToolbarIconSet();
             LoadTheme();
             BrowserRibbon.SetColorMode(darkMode);
@@ -474,6 +476,7 @@ namespace QWeb
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateToolbarIconMenu());
             tools.DropDownItems.Add(CreateThemeMenu());
+            tools.DropDownItems.Add(CreateRenderBackendMenu());
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(CreateAdBlockMenu());
             tools.DropDownItems.Add(CreatePrivacyMenu());
@@ -804,7 +807,7 @@ namespace QWeb
 
         void ShowAbout()
         {
-            MessageBox.Show(this, "QWeb (QuackWeb)\r\nDOM Duckling: QWeb.DOM.Duckling\r\nRendering Duckling: RenderingDuckling\r\nJS Duckling: QWeb.JS.Duckling (Jint)\r\nEvery DOM element is rendered as a real Win32 control.", "About QWeb");
+            MessageBox.Show(this, "QWeb (QuackWeb)\r\nDOM Duckling: QWeb.DOM.Duckling\r\nRendering Duckling: C# layout and Win32 controls\r\nExperimental text backend: C++ GDI\r\nJS Duckling: QWeb.JS.Duckling (Jint)", "About QWeb");
         }
 
         void AddFavorite()
@@ -840,6 +843,7 @@ namespace QWeb
             menu.Items.Add("QWeb", null, (s, e) => SetUiStyle(ShellStyle.QWeb, true));
             menu.Items.Add(CreateToolbarIconMenu());
             menu.Items.Add(CreateThemeMenu());
+            menu.Items.Add(CreateRenderBackendMenu());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(CreateAdBlockMenu());
             menu.Items.Add(CreatePrivacyMenu());
@@ -853,6 +857,41 @@ namespace QWeb
             menu.Items.Add("About", null, (s, e) => ShowAbout());
             ApplyToolStripTheme(menu);
             menu.Show(toolsBtn, new Point(0, toolsBtn.Height));
+        }
+
+        ToolStripMenuItem CreateRenderBackendMenu()
+        {
+            var menu = new ToolStripMenuItem("Rendering backend");
+            var csharp = new ToolStripMenuItem("C# controls") { Checked = !QWebView.UseCppTextRenderer };
+            var cpp = new ToolStripMenuItem("C++ GDI text (experimental)") { Checked = QWebView.UseCppTextRenderer };
+            csharp.Click += (s, e) => SetRenderBackend(false);
+            cpp.Click += (s, e) => SetRenderBackend(true);
+            menu.DropDownItems.Add(csharp);
+            menu.DropDownItems.Add(cpp);
+            return menu;
+        }
+
+        void LoadRenderBackend()
+        {
+            try { QWebView.UseCppTextRenderer = File.Exists(RenderBackendFile) && string.Equals(File.ReadAllText(RenderBackendFile).Trim(), "cpp", StringComparison.OrdinalIgnoreCase); }
+            catch (IOException) { QWebView.UseCppTextRenderer = false; }
+        }
+
+        void SetRenderBackend(bool useCpp)
+        {
+            if (useCpp && !NativeTextLayer.NativeBackendAvailable)
+            {
+                MessageBox.Show(this, "The C++ GDI text backend is not installed for this build. C# controls remain selected.", "QWeb rendering backend");
+                return;
+            }
+            QWebView.UseCppTextRenderer = useCpp;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(RenderBackendFile));
+                File.WriteAllText(RenderBackendFile, useCpp ? "cpp" : "csharp");
+            }
+            catch (IOException) { }
+            foreach (QWebView view in views) view.RefreshRenderer();
         }
 
         void LoadBackgroundSettings()

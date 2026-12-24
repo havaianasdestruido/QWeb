@@ -7,4 +7,23 @@
   <ItemGroup>
     <ProjectReference Include="..\QWeb\QWeb.csproj" />
   </ItemGroup>
+  <Target Name="BuildQWebNativeRender" BeforeTargets="PrepareForBuild">
+    <PropertyGroup><QWebVsWhere>$(ProgramFiles(x86))\Microsoft Visual Studio\Installer\vswhere.exe</QWebVsWhere></PropertyGroup>
+    <Exec Command="&quot;$(QWebVsWhere)&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath"
+          ConsoleToMSBuild="true" Condition="Exists('$(QWebVsWhere)')">
+      <Output TaskParameter="ConsoleOutput" PropertyName="QWebVsInstall" />
+    </Exec>
+    <Exec Command="&quot;$(QWebVsInstall)\MSBuild\Current\Bin\MSBuild.exe&quot; &quot;$(MSBuildProjectDirectory)\..\QWeb.NativeRender\QWeb.NativeRender.vcxproj&quot; /t:Build /p:Configuration=$(Configuration) /p:Platform=x64 /v:quiet"
+          Condition="'$(QWebVsInstall)' != ''" />
+    <Exec Command="&quot;$(QWebVsInstall)\MSBuild\Current\Bin\MSBuild.exe&quot; &quot;$(MSBuildProjectDirectory)\..\QWeb.NativeRender\QWeb.NativeRender.vcxproj&quot; /t:Build /p:Configuration=$(Configuration) /p:Platform=Win32 /v:quiet"
+          Condition="'$(QWebVsInstall)' != ''" />
+  </Target>
+  <Target Name="CopyQWebNativeRender" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\QWeb.NativeRender\bin\x64\$(Configuration)\QWeb.NativeRender.dll"
+          DestinationFiles="$(TargetDir)QWeb.NativeRender.x64.dll" SkipUnchangedFiles="true"
+          Condition="Exists('$(MSBuildProjectDirectory)\..\QWeb.NativeRender\bin\x64\$(Configuration)\QWeb.NativeRender.dll')" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\QWeb.NativeRender\bin\Win32\$(Configuration)\QWeb.NativeRender.dll"
+          DestinationFiles="$(TargetDir)QWeb.NativeRender.x86.dll" SkipUnchangedFiles="true"
+          Condition="Exists('$(MSBuildProjectDirectory)\..\QWeb.NativeRender\bin\Win32\$(Configuration)\QWeb.NativeRender.dll')" />
+  </Target>
 </Project>

@@ -85,7 +85,8 @@ namespace QWeb.Browsing
         {
             var focused = FindFocusedTextBox(Controls);
             if (focused != null && !string.IsNullOrEmpty(focused.SelectedText)) return focused.SelectedText;
-            return FindSelectedLabel(Controls);
+            string selected = FindSelectedLabel(Controls);
+            return !string.IsNullOrEmpty(selected) ? selected : renderer?.SelectedText() ?? "";
         }
 
         static string FindSelectedLabel(Control.ControlCollection controls)
@@ -94,6 +95,8 @@ namespace QWeb.Browsing
             {
                 var label = control as HtmlLabel;
                 if (label != null && !string.IsNullOrEmpty(label.SelectedText)) return label.SelectedText;
+                var layer = control as NativeTextLayer;
+                if (layer != null && !string.IsNullOrEmpty(layer.SelectedText)) return layer.SelectedText;
                 if (control.HasChildren)
                 {
                     string selected = FindSelectedLabel(control.Controls);
