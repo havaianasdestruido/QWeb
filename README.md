@@ -1,20 +1,20 @@
 # QWeb (QuackWeb)
 
-.NET Framework 4.6.2 browser. IE11-style chrome. Every DOM element becomes a real Win32 control.
+.NET Framework 4.6.2 browser with an IE11-style interface. The renderer composes pages from WinForms controls backed by Win32; ordinary DOM nodes do not each get their own native window.
 
-My original intent with this project if to write a browser from scratch and make it be able to daily drive modern, Web 3.0 websites, even on low-end hardware on EOL systems.
+My original intent with this project is to write a browser from scratch and make it usable for everyday browsing, including modern websites, on low-end hardware and older Windows systems.
 
-In other words, my play is to make this behave like Chrome on Windows 7 and use less than half a gigabyte of RAM. <!-- half a gigabyte of Dedotated Wam -->
+The long-term goal is Chrome-like compatibility on Windows 7 while using less than half a gigabyte of RAM. Those are goals, not current compatibility or memory guarantees. <!-- half a gigabyte of Dedotated Wam -->
 
 This browser main idea is to make a Internet Explorer-like UI but with a better engine and with many baked-in additions, the main additions i added that its a MUST USE are:
 
-- Built-in Adblocker, using the same lists as UBlock Origin
+- Built-in ad blocker with EasyList, EasyPrivacy, and Fanboy list options; it does not implement full uBlock Origin behavior
 - Cookie backup support and cross-browser importing
 - many others...
 
-_Also, did i mention that all DOM is rendered as WIN32 controls?_
+_Also, did i mention that page rendering is composed from native Windows controls?_
 
-Build: `build.cmd` (needs .NET SDK 6+ or VS 2022, plus the 4.6.2 developer pack). Run `src\QWeb\bin\x64\Release\QWeb.exe`. Try `about:test`.
+Build: `build.cmd` (Windows, Visual Studio 2022 C++ tools, and the .NET Framework 4.6.2 and 4.8 developer packs). QWeb itself targets .NET Framework 4.6.2; the C++/CLI filter checker targets 4.8. Run `src\QWeb\bin\x64\Release\QWeb.exe`. Try `about:test`.
 
 
 ## Screenshots
@@ -46,12 +46,12 @@ The DOM bindings support element creation, text and HTML changes, attributes, cl
 inline styles, basic selectors, events, form values, timers and basic fetch responses.
 Console output goes to the debugger trace.
 
-Run the automated runtime checks with `dotnet run --project tests/QWeb.Tests -c Release`.
+Run the automated runtime checks with `dotnet run --project src/QWeb.Tests/QWeb.Tests.csproj -c Release`.
 
 The browser API is incomplete. Script execution follows the completed HTML parse,
 and async script ordering, selectors, fetch options and DOM behavior cover a subset
-of the web platform. Canvas, workers, service workers, WebAssembly and many other
-browser APIs remain unimplemented.
+of the web platform. Canvas has partial 2D drawing support; workers, service workers,
+WebAssembly and many other browser APIs remain unimplemented.
 
 ## Cookies and backups
 
@@ -60,8 +60,8 @@ Cookie policy is configurable under **Tools → Privacy and data**: allow all co
 ## DOM -> Win32
 | HTML | Control |
 |---|---|
-| text run | `HtmlLabel` (Label window, GDI text) |
-| `a` | `HtmlLabel`, hand cursor |
+| text run | WinForms text control, GDI text |
+| `a` | text control with hand cursor and link handling |
 | `button`, `input` submit/reset/button | `Button` (`FlatStyle.System`) |
 | `input` text/password/email/search/url/tel | `TextBox` (+ native cue banner for `placeholder`) |
 | `textarea` | multiline `TextBox` |
@@ -74,12 +74,13 @@ Cookie policy is configurable under **Tools → Privacy and data**: allow all co
 | `div`, `td`, ... with border/background | `BoxPanel` (borders, radius, bg image) |
 | `table` | cells as `BoxPanel`, colspan/rowspan, auto column widths |
 | `hr`, list markers | `BoxPanel`, `HtmlLabel` |
-| `iframe`, `video`, `audio`, `canvas`, `object` | placeholder panel |
+| `iframe`, `video`, `audio`, `object` | placeholder panel in page layout |
+| `canvas` | `PictureBox` backed by the partial 2D canvas implementation |
 
 ## Limits
-- Layout is a subset: no real flex/grid (flex row = inline-blocks), floats = inline-blocks, no positioning, no `calc()`.
+- Layout is a subset: flexbox, grid, floats, and positioning have partial implementations. `calc()`, `min()`, `max()`, and `clamp()` work in supported length contexts; browser-wide CSS behavior is incomplete.
 - Native windows are heavy. Cap: 6000 controls per page, then truncation notice.
-- No SVG/WebP images. No multipart upload.
+- SVG rendering supports a subset of SVG. Image decoding depends on the formats supported by the current Windows imaging path; WebP and newer formats are not reliably supported. No multipart upload.
 - Not DPI-aware.
 # QWeb filtering
 
@@ -91,7 +92,7 @@ This is a network-filtering foundation, not full uBlock Origin parity. It curren
 
 ## TODO
 
-- [ ] Profile page load stages (network, HTML/CSS parsing, JavaScript, style cascade, layout and painting), then optimize the measured bottleneck.
+- [ ] Extend profiling to representative live pages and measure painting separately. An initial synthetic benchmark (2,105 DOM elements) measured layout/control composition at about 1.36 s (93% of the measured phases) and style/cascade at about 96 ms (6.6%); this is not a live-site load-time result.
 - [ ] Port the most expensive rendering work to C++ where benchmarks show a clear improvement; record before/after timings and visual regressions.
 - [ ] Expand real-site compatibility checks for navigation, forms, sign-in, media, and JavaScript-heavy pages, and fix reproducible failures.
 - [ ] Improve stability and security: handle network/script failures, bound per-page resource use, and prevent a broken tab from taking down the browser.
