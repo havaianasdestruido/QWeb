@@ -42,8 +42,8 @@ namespace QWeb.Extensions
         public string ContextSrc() { return Context().ContextSrc; }
         public string ContextHref() { return Context().ContextHref; }
         public string ContextAlt() { return Context().ContextAlt; }
-        public string[] PageLinks() { return Context().Links.ToArray(); }
-        public string[] PageImages() { return Context().Images.ToArray(); }
+        public string PageLinks() { return string.Join("\n", Context().Links); }
+        public string PageImages() { return string.Join("\n", Context().Images); }
 
         public void ClipboardSetText(string text)
         {

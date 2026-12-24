@@ -1,6 +1,7 @@
 using QWeb.AdBlock;
 using QWeb.Browsing;
 using QWeb.Controls;
+using QWeb.Extensions;
 using QWeb.Filtering;
 using System;
 using System.Collections.Generic;
@@ -14,7 +15,7 @@ using System.Windows.Forms;
 namespace QWeb
 {
     /// <summary>IE11-style shell: round back/forward, address bar, tabs on the same row, favorites bar, status bar.</summary>
-    public sealed class MainForm : Form, IMessageFilter
+    public sealed partial class MainForm : Form, IMessageFilter
     {
         const string Home = "about:home";
         readonly RoundNavButton back = new RoundNavButton { IsBack = true };
@@ -194,6 +195,7 @@ namespace QWeb
             Application.AddMessageFilter(this);
             FormClosed += (s, e) => { Application.RemoveMessageFilter(this); captionTips.Dispose(); tray.Visible = false; tray.Dispose(); notificationPollTimer.Dispose(); };
             LoadBackgroundSettings();
+            ExtensionManager.Shared.Initialize();
             SetupTray();
             notificationPollTimer.Tick += (s, e) => PollNotificationChecks();
             ApplyBackgroundSettings(false);
@@ -842,6 +844,7 @@ namespace QWeb
             menu.Items.Add(CreateAdBlockMenu());
             menu.Items.Add(CreatePrivacyMenu());
             menu.Items.Add(CreateNotificationsMenu());
+            menu.Items.Add(CreateExtensionsMenu());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Zoom in", null, (s, e) => Zoom(0.1f));
             menu.Items.Add("Zoom out", null, (s, e) => Zoom(-0.1f));

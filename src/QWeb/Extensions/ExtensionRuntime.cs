@@ -29,8 +29,7 @@ namespace QWeb.Extensions
             {
                 lua["qweb_api"] = Api;
                 lua["qweb_menu"] = this;
-                lua.DoString(Bootstrap());
-                lua.DoString(mainSource, sourcePath ?? manifest.Main);
+                lua.DoString(Bootstrap() + "\n" + mainSource, sourcePath ?? manifest.Main);
                 Loaded = true;
             }
             catch (Exception ex)
@@ -65,42 +64,44 @@ namespace QWeb.Extensions
         string Bootstrap()
         {
             var sb = new System.Text.StringBuilder();
+            sb.AppendLine("local api = qweb_api; qweb_api = nil");
+            sb.AppendLine("local menu = qweb_menu; qweb_menu = nil");
             sb.AppendLine("os=nil; io=nil; package=nil; dofile=nil; loadfile=nil; require=nil; debug=nil;");
-            sb.AppendLine("function log(...) qweb_api:Log(table.concat({...}, ' ')) end");
-            sb.AppendLine("local function __list(arr)");
+            sb.AppendLine("function log(...) api:Log(table.concat({...}, ' ')) end");
+            sb.AppendLine("local function __list(text)");
             sb.AppendLine("  local out = {}");
-            sb.AppendLine("  if arr then for i = 1, (tonumber(arr.Length) or 0) do out[i] = arr[i] end end");
+            sb.AppendLine("  if type(text) == 'string' then for part in (text .. '\\n'):gmatch('([^\\n]+)\\n') do out[#out + 1] = part end end");
             sb.AppendLine("  return out");
             sb.AppendLine("end");
             if (Manifest.Has(ExtensionPermissions.Page))
             {
                 sb.AppendLine("page = {");
-                sb.AppendLine("  url = function() return qweb_api:PageUrl() end,");
-                sb.AppendLine("  title = function() return qweb_api:PageTitle() end,");
-                sb.AppendLine("  text = function() return qweb_api:PageText() end,");
-                sb.AppendLine("  selected_text = function() return qweb_api:SelectedText() end,");
-                sb.AppendLine("  links = function() return __list(qweb_api:PageLinks()) end,");
-                sb.AppendLine("  images = function() return __list(qweb_api:PageImages()) end,");
-                sb.AppendLine("  context_tag = function() return qweb_api:ContextTag() end,");
-                sb.AppendLine("  context_src = function() return qweb_api:ContextSrc() end,");
-                sb.AppendLine("  context_href = function() return qweb_api:ContextHref() end,");
-                sb.AppendLine("  context_alt = function() return qweb_api:ContextAlt() end");
+                sb.AppendLine("  url = function() return api:PageUrl() end,");
+                sb.AppendLine("  title = function() return api:PageTitle() end,");
+                sb.AppendLine("  text = function() return api:PageText() end,");
+                sb.AppendLine("  selected_text = function() return api:SelectedText() end,");
+                sb.AppendLine("  links = function() return __list(api:PageLinks()) end,");
+                sb.AppendLine("  images = function() return __list(api:PageImages()) end,");
+                sb.AppendLine("  context_tag = function() return api:ContextTag() end,");
+                sb.AppendLine("  context_src = function() return api:ContextSrc() end,");
+                sb.AppendLine("  context_href = function() return api:ContextHref() end,");
+                sb.AppendLine("  context_alt = function() return api:ContextAlt() end");
                 sb.AppendLine("}");
             }
             if (Manifest.Has(ExtensionPermissions.Clipboard))
-                sb.AppendLine("clipboard = { set_text = function(t) qweb_api:ClipboardSetText(t) end }");
+                sb.AppendLine("clipboard = { set_text = function(t) api:ClipboardSetText(t) end }");
             if (Manifest.Has(ExtensionPermissions.Ui))
-                sb.AppendLine("ui = { alert = function(m) qweb_api:UiAlert(m) end, confirm = function(m) return qweb_api:UiConfirm(m) end }");
+                sb.AppendLine("ui = { alert = function(m) api:UiAlert(m) end, confirm = function(m) return api:UiConfirm(m) end }");
             if (Manifest.Has(ExtensionPermissions.Http))
-                sb.AppendLine("http = { get = function(u) return qweb_api:HttpGet(u) end, get_bytes = function(u) return qweb_api:HttpGetBytes(u) end }");
+                sb.AppendLine("http = { get = function(u) return api:HttpGet(u) end, get_bytes = function(u) return api:HttpGetBytes(u) end }");
             if (Manifest.Has(ExtensionPermissions.Download))
-                sb.AppendLine("download = { save_bytes = function(d, n) return qweb_api:SaveBytes(d, n) end }");
+                sb.AppendLine("download = { save_bytes = function(d, n) return api:SaveBytes(d, n) end }");
             if (Manifest.Has(ExtensionPermissions.Images))
-                sb.AppendLine("images = { to_png = function(d) return qweb_api:ImagesToPng(d) end }");
+                sb.AppendLine("images = { to_png = function(d) return api:ImagesToPng(d) end }");
             if (Manifest.Has(ExtensionPermissions.Images) && Manifest.Has(ExtensionPermissions.Download))
-                sb.AppendLine("images.convert_and_save = function(u, n) return qweb_api:ImagesConvertAndSave(u, n) end");
+                sb.AppendLine("images.convert_and_save = function(u, n) return api:ImagesConvertAndSave(u, n) end");
             if (Manifest.Has(ExtensionPermissions.ContextMenu))
-                sb.AppendLine("context_menu = { add = function(t, cb) qweb_menu:RegisterMenu(t, cb) end }");
+                sb.AppendLine("context_menu = { add = function(t, cb) menu:RegisterMenu(t, cb) end }");
             return sb.ToString();
         }
 
