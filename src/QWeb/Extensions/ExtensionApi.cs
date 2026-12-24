@@ -1,4 +1,5 @@
 using QWeb.Browsing;
+using QWeb.Imaging;
 using System;
 using System.IO;
 using System.Windows.Forms;
@@ -107,7 +108,7 @@ namespace QWeb.Extensions
         public byte[] ImagesToPng(byte[] data)
         {
             Require(ExtensionPermissions.Images);
-            return ExtensionImageConverter.ToPng(data);
+            return ImageCodec.ToPng(data);
         }
 
         public static string SafeFileName(string name, string fallback)

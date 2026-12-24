@@ -2,10 +2,10 @@ using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Png;
 using System.IO;
 
-namespace QWeb.Extensions
+namespace QWeb.Imaging
 {
-    /// <summary>Decodes common web image formats (including WebP) and saves as PNG.</summary>
-    public static class ExtensionImageConverter
+    /// <summary>Decodes supported image formats and encodes PNG data.</summary>
+    public static class ImageCodec
     {
         public static byte[] ToPng(byte[] data)
         {
