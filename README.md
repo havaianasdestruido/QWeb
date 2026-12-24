@@ -73,3 +73,19 @@ Cookie policy is configurable under **Tools → Privacy and data**: allow all co
 The default Basic, Balanced, and Strict presets use [EasyList](https://easylist.to/easylist/easylist.txt), [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt), and [Fanboy's Annoyance List](https://secure.fanboy.co.nz/fanboy-annoyance.txt), respectively. Lists and settings are stored under `%LOCALAPPDATA%\QWeb\filters`.
 
 This is a network-filtering foundation, not full uBlock Origin parity. It currently skips cosmetic filters, HTML filters, scriptlets, redirects, CSP/header modifiers, and advanced dynamic-firewall rules. Unsupported rule options are ignored when a list is loaded. The native checker reports against the same loaded rules as the browser.
+
+## TODO
+
+- [ ] Fully support modern pages like (modern) Google, YouTube, GMail, X, etc.
+- [ ] Use libs/deps to support formats like JPEG XL/AVIF/etc.
+- [ ] Include example projects that uses the QWeb.Core as dep.
+- - [ ] Examples of usage with VB.Net
+- - [ ] Examples of usage with Rust
+- - [ ] Examples of usage with Go
+- - [ ] Examples of usage with Python
+- [ ] Support modern browser APIs
+- - [ ] IndexedDB
+  - [ ] Service Workers
+  - [ ] MediaDevices API (Camera, microphone, and media-device selection)
+  - [ ] Canvas API (Image editing, drawing, pixel manipulation, game rendering)
+  - [ ] WebRTC (Video calls, screen sharing, peer-to-peer communication)
