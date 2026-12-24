@@ -72,6 +72,11 @@ namespace QWeb.Browsing
         int refreshHops;
         readonly System.Windows.Forms.Timer scriptTimer = new System.Windows.Forms.Timer { Interval = 50 };
         readonly HashSet<PageData> scriptPages = new HashSet<PageData>();
+        readonly PopupWindowManager popupHost;
+        readonly string windowId;
+        readonly string openerId;
+        readonly bool ownsPopupHost;
+        readonly bool isPopup;
 
         public Uri Url { get; private set; }
         public string DocumentTitle { get; private set; }
@@ -91,9 +96,18 @@ namespace QWeb.Browsing
         public event EventHandler<BrowserNotificationEventArgs> NotificationRequested;
         public Func<string, string> RequestNotificationPermission { get; set; }
 
-        public QWebView()
+        public QWebView() : this(null, null, null) { }
+
+        internal QWebView(PopupWindowManager popupHost, string windowId, string openerId)
         {
-            AutoScroll = true;
+            ownsPopupHost = popupHost == null;
+            this.popupHost = popupHost ?? new PopupWindowManager();
+            this.windowId = windowId ?? ("window-" + Guid.NewGuid().ToString("N"));
+            this.openerId = openerId ?? "";
+            isPopup = !string.IsNullOrEmpty(openerId);
+            AutoScroll = !isPopup;
+            if (ownsPopupHost) this.popupHost.RegisterRoot(this.windowId, this);
+            AutoScroll = !isPopup;
             AllowDrop = true;
             BackColor = Color.White;
             DoubleBuffered = true;
@@ -148,6 +162,7 @@ namespace QWeb.Browsing
                 refreshTimer.Dispose();
                 scriptTimer.Dispose();
                 foreach (PageData p in scriptPages) p.Runtime.Dispose();
+                if (ownsPopupHost) popupHost.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -465,8 +480,8 @@ namespace QWeb.Browsing
             }
             ct.ThrowIfCancellationRequested();
 
-            CssValues.ViewportWidth = Math.Max(320, (int)(ClientSize.Width / zoom));
-            CssValues.ViewportHeight = Math.Max(240, (int)(ClientSize.Height / zoom));
+            CssValues.ViewportWidth = Math.Max(1, (int)(ClientSize.Width / zoom));
+            CssValues.ViewportHeight = Math.Max(1, (int)(ClientSize.Height / zoom));
             lastStyleWidth = ClientSize.Width;
             p.Sheets = await Task.Run(() => ParseSheets(p.Sources), ct);
             foreach (CssStylesheet s in p.Sheets) if (s.HasMedia) p.HasMedia = true;
@@ -587,7 +602,8 @@ namespace QWeb.Browsing
                 }, () => new Size(Math.Max(1, (int)(ClientSize.Width / zoom)), Math.Max(1, (int)(ClientSize.Height / zoom))),
                 n => NotificationRequested?.Invoke(this, n),
                 origin => RequestNotificationPermission == null ? "denied" : RequestNotificationPermission(origin),
-                () => { Form owner = FindForm(); return owner == null ? Point.Empty : owner.Location; });
+                () => { Form owner = FindForm(); return owner == null ? Point.Empty : owner.Location; },
+                popupHost, windowId, openerId);
                 scriptPages.Add(p);
                 p.Runtime.Activate();
                 RunScripts(p);
@@ -610,6 +626,11 @@ namespace QWeb.Browsing
             Navigated?.Invoke(this, EventArgs.Empty);
             var ignore = LoadFaviconAsync(p, docGen);
             ScheduleMetaRefresh(p);
+        }
+
+        internal void ReceiveMessage(string json, string origin)
+        {
+            if (page != null && page.Runtime != null) page.Runtime.ReceiveMessage(json, origin);
         }
 
         void RunScripts(PageData p)
@@ -749,8 +770,9 @@ namespace QWeb.Browsing
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            bool prevented = DispatchKeyboard("keydown", e);
             int page = Math.Max(40, ClientSize.Height - 40);
-            switch (e.KeyCode)
+            if (!prevented) switch (e.KeyCode)
             {
                 case Keys.Down: ScrollBy(48); e.Handled = true; break;
                 case Keys.Up: ScrollBy(-48); e.Handled = true; break;
@@ -761,6 +783,21 @@ namespace QWeb.Browsing
                 case Keys.End: AutoScrollPosition = new Point(0, 1000000); e.Handled = true; break;
             }
             base.OnKeyDown(e);
+        }
+
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            DispatchKeyboard("keyup", e);
+            base.OnKeyUp(e);
+        }
+
+        bool DispatchKeyboard(string type, KeyEventArgs e)
+        {
+            if (page == null || page.Runtime == null) return false;
+            string key = e.KeyCode >= Keys.A && e.KeyCode <= Keys.Z ? e.KeyCode.ToString().ToLowerInvariant() :
+                e.KeyCode == Keys.Up ? "ArrowUp" : e.KeyCode == Keys.Down ? "ArrowDown" :
+                e.KeyCode == Keys.Left ? "ArrowLeft" : e.KeyCode == Keys.Right ? "ArrowRight" : e.KeyCode.ToString();
+            return page.Runtime.DispatchKeyboard(type, key, e.KeyCode.ToString(), (int)e.KeyCode, e.Alt, e.Control, e.Shift);
         }
 
         public void PollNotifications()

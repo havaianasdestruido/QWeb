@@ -40,7 +40,8 @@ namespace QWeb.Browsing
         public JsDuckling(DomDocument document, FormState form, Action changed, Action<DomElement> focus = null,
             Action titleChanged = null, Action<Uri> navigate = null, Func<DomElement, Rectangle> geometry = null,
             Func<Size> viewport = null, Action<BrowserNotificationEventArgs> notification = null,
-            Func<string, string> requestNotificationPermission = null, Func<Point> screenPosition = null)
+            Func<string, string> requestNotificationPermission = null, Func<Point> screenPosition = null,
+            PopupWindowManager popupHost = null, string windowId = "", string openerId = "")
         {
             this.navigate = navigate;
             this.notification = notification;
@@ -69,6 +70,25 @@ namespace QWeb.Browsing
             }));
             engine.SetValue("__screenX", new Func<int>(() => FindScreenPosition().X));
             engine.SetValue("__screenY", new Func<int>(() => FindScreenPosition().Y));
+            System.Windows.Forms.Screen screen = System.Windows.Forms.Screen.PrimaryScreen;
+            Rectangle screenBounds = screen == null ? new Rectangle(0, 0, 1920, 1080) : screen.Bounds;
+            Rectangle workArea = screen == null ? new Rectangle(0, 0, 1920, 1040) : screen.WorkingArea;
+            engine.SetValue("__screenWidth", screenBounds.Width);
+            engine.SetValue("__screenHeight", screenBounds.Height);
+            engine.SetValue("__screenAvailLeft", workArea.Left);
+            engine.SetValue("__screenAvailTop", workArea.Top);
+            engine.SetValue("__screenAvailWidth", workArea.Width);
+            engine.SetValue("__screenAvailHeight", workArea.Height);
+            engine.SetValue("__windowId", windowId ?? "");
+            engine.SetValue("__openerId", openerId ?? "");
+            engine.SetValue("__popupOpen", new Func<string, string, string, string>((url, name, features) =>
+                popupHost == null ? "" : popupHost.Open(windowId, Resolve(url), name, features)));
+            engine.SetValue("__popupAction", new Func<string, string, string, string>((id, action, value) =>
+                popupHost == null ? (action == "closed" ? "true" : "") : popupHost.Action(id, action, value)));
+            engine.SetValue("__postMessage", new Action<string, string, string>((target, json, targetOrigin) =>
+            {
+                if (popupHost != null) popupHost.PostMessage(target, windowId, json, targetOrigin);
+            }));
             engine.SetValue("__navigate", new Action<string>(Navigate));
             engine.SetValue("__storage", new Func<string, string, string, string>(Storage));
             engine.SetValue("__fetch", new Action<int, string, string, string>(Fetch));
@@ -103,7 +123,9 @@ namespace QWeb.Browsing
                 using (Stream stream = typeof(JsDuckling).Assembly.GetManifestResourceStream(resource))
                 {
                     if (stream == null) throw new InvalidOperationException("Missing browser DOM module: " + resource);
+                    BrowserLog.Write("javascript-init", "Loading " + module);
                     using (var reader = new StreamReader(stream)) engine.Execute(reader.ReadToEnd());
+                    BrowserLog.Write("javascript-init", "Loaded " + module);
                 }
             }
         }
@@ -114,6 +136,7 @@ namespace QWeb.Browsing
             // supplies the browser window's screen position when one exists.
             return screenPosition != null ? screenPosition() : Point.Empty;
         }
+
 
         string GetNotificationPermission(string origin)
         {
@@ -188,6 +211,20 @@ namespace QWeb.Browsing
         public void Resize()
         {
             if (active) Execute("__resize()");
+        }
+
+        public void ReceiveMessage(string json, string origin)
+        {
+            if (!active) return;
+            try { engine.Invoke("__receiveMessage", json ?? "null", origin ?? "null"); }
+            catch (Exception ex) { BrowserLog.Write("javascript-message", "Message dispatch failed", ex); }
+        }
+
+        public bool DispatchKeyboard(string type, string key, string code, int keyCode, bool alt, bool control, bool shift)
+        {
+            if (!active) return false;
+            try { return engine.InvokeBoolean("__keyboard", type, key, code, keyCode, alt, control, shift); }
+            catch (Exception ex) { BrowserLog.Write("javascript-event", "Keyboard event dispatch failed: " + type, ex); return false; }
         }
 
         public Image CanvasImage(DomElement element) => dom.CanvasImage(element);

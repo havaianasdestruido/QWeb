@@ -577,6 +577,11 @@ for (let key of ["addEventListener", "removeEventListener", "dispatchEvent"])
 Object.setPrototypeOf(window, Window.prototype);
 window.Window = Window;
 window.onunhandledrejection = null;
+window.__keyboard = function(type, key, code, keyCode, altKey, ctrlKey, shiftKey) {
+    let event = new KeyboardEvent(type, {bubbles:true, cancelable:true, key, code, keyCode, altKey, ctrlKey, shiftKey});
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+};
 window.onrejectionhandled = null;
 var console = {};
 for (let level of ["log", "warn", "error", "info", "debug"]) console[level] = (...args) => __log(args.map(String).join(" "));

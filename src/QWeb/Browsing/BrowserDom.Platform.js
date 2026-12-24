@@ -1,5 +1,7 @@
 window.navigator = { userAgent: __userAgent, appVersion: __userAgent.replace(/^Mozilla\//, ""), platform: "Win32", language: "en-US", languages: ["en-US"], onLine: true };
-window.screen = { width: 1920, height: 1080, availWidth: 1920, availHeight: 1040, colorDepth: 24, pixelDepth: 24,
+window.screen = { width: __screenWidth, height: __screenHeight,
+    availWidth: __screenAvailWidth, availHeight: __screenAvailHeight,
+    availLeft: __screenAvailLeft, availTop: __screenAvailTop, colorDepth: 24, pixelDepth: 24,
     orientation: { type: "landscape-primary", angle: 0 } };
 Object.defineProperties(window, {
     screenX: {get: () => __screenX(), configurable: true}, screenY: {get: () => __screenY(), configurable: true},
@@ -160,6 +162,42 @@ function __resize() {
 }
 window.requestAnimationFrame = fn => setTimeout(() => fn(performance.now()), 16);
 window.cancelAnimationFrame = clearTimeout;
+var __windowAddEventListener = window.addEventListener;
+var __windowRemoveEventListener = window.removeEventListener;
+var __windowDispatchEvent = window.dispatchEvent;
+window.addEventListener = function() { return __windowAddEventListener.apply(window, arguments); };
+window.removeEventListener = function() { return __windowRemoveEventListener.apply(window, arguments); };
+window.dispatchEvent = function() { return __windowDispatchEvent.apply(window, arguments); };
+class PopupWindowProxy {
+    constructor(id) { this.__popupId = id; this.location = {
+        replace: url => __popupAction(id, "navigate", String(__url(String(url), location.href))),
+        assign: url => __popupAction(id, "navigate", String(__url(String(url), location.href)))
+    }; }
+    get closed() { return __popupAction(this.__popupId, "closed", "") === "true"; }
+    close() { __popupAction(this.__popupId, "close", ""); }
+    focus() { __popupAction(this.__popupId, "focus", ""); }
+    blur() { __popupAction(this.__popupId, "blur", ""); }
+    moveTo(x, y) { __popupAction(this.__popupId, "move", Math.round(Number(x)) + "," + Math.round(Number(y))); }
+    moveBy(x, y) { this.moveTo(window.screenX + Number(x), window.screenY + Number(y)); }
+    resizeTo(width, height) { __popupAction(this.__popupId, "resize", Math.round(Number(width)) + "," + Math.round(Number(height))); }
+    resizeBy(width, height) { this.resizeTo(innerWidth + Number(width), innerHeight + Number(height)); }
+    postMessage(data, targetOrigin) { __postMessage(this.__popupId, JSON.stringify(data), targetOrigin == null ? "*" : String(targetOrigin)); }
+}
+window.open = function(url, name, features) {
+    let id = __popupOpen(String(url == null || url === "" ? location.href : __url(String(url), location.href)),
+        String(name || ""), String(features || ""));
+    return id ? new PopupWindowProxy(id) : null;
+};
+window.focus = function() { __popupAction(__windowId, "focus", ""); };
+window.blur = function() { __popupAction(__windowId, "blur", ""); };
+Object.defineProperty(window, "opener", {configurable: true, get: () => __openerId ? new PopupWindowProxy(__openerId) : null});
+Object.defineProperty(window, "closed", {configurable: true, get: () => __popupAction(__windowId, "closed", "") === "true"});
+window.__receiveMessage = function(json, origin) {
+    let data;
+    try { data = JSON.parse(String(json)); } catch (e) { data = null; }
+    let event = new MessageEvent("message", {data, origin: String(origin || "null"), source: window.opener});
+    window.dispatchEvent(event);
+};
 if (!window.queueMicrotask) window.queueMicrotask = fn => Promise.resolve().then(fn);
 if (!Array.prototype.at) Object.defineProperty(Array.prototype, "at", {value: function(i) {
     i = Math.trunc(Number(i)) || 0; if (i < 0) i += this.length; return this[i];
