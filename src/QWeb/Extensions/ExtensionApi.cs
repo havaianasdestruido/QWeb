@@ -110,14 +110,6 @@ namespace QWeb.Extensions
             return ExtensionImageConverter.ToPng(data);
         }
 
-        public bool ImagesConvertAndSave(string url, string suggestedName)
-        {
-            Require(ExtensionPermissions.Images);
-            Require(ExtensionPermissions.Download);
-            byte[] png = ExtensionImageConverter.ToPng(HttpGetBytes(url));
-            return SaveBytes(png, ExtensionImageConverter.PngFileName(url, suggestedName));
-        }
-
         public static string SafeFileName(string name, string fallback)
         {
             string value = (name ?? "").Trim();

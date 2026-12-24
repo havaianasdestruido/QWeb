@@ -81,7 +81,6 @@ namespace QWeb.Extensions
             if (Manifest.Has(ExtensionPermissions.Http)) sb.AppendLine("  api.http = { get=function(u) return native:HttpGet(u) end, get_bytes=function(u) return native:HttpGetBytes(u) end }");
             if (Manifest.Has(ExtensionPermissions.Download)) sb.AppendLine("  api.download = { save_bytes=function(d,n) return native:SaveBytes(d,n) end }");
             if (Manifest.Has(ExtensionPermissions.Images)) sb.AppendLine("  api.images = { to_png=function(d) return native:ImagesToPng(d) end }");
-            if (Manifest.Has(ExtensionPermissions.Images) && Manifest.Has(ExtensionPermissions.Download) && Manifest.Has(ExtensionPermissions.Http)) sb.AppendLine("  api.images.convert_and_save=function(u,n) return native:ImagesConvertAndSave(u,n) end");
             if (Manifest.Has(ExtensionPermissions.ContextMenu)) sb.AppendLine("  api.context_menu = { add=function(t,cb) return menuNative:RegisterMenu(t,cb) end }");
             sb.AppendLine("  return api");
             sb.AppendLine("end)(qweb_api, qweb_menu)");
