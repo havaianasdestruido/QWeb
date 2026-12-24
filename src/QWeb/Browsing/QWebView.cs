@@ -22,7 +22,7 @@ namespace QWeb.Browsing
     /// </summary>
     public sealed partial class QWebView : Panel
     {
-        public static bool UseCppTextRenderer { get; set; }
+        public static bool UseCppTextRenderer { get; set; } = true;
         sealed class CssSource { public string Text; public Uri Base; }
         sealed class ScriptSource { public string Text; public string SourceUrl; public bool Deferred; public string ModuleUrl; }
 
