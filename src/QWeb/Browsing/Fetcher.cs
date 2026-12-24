@@ -227,7 +227,8 @@ namespace QWeb.Browsing
         static FetchResult FetchHttp(NavRequest req, CancellationToken ct)
         {
             var elapsed = System.Diagnostics.Stopwatch.StartNew();
-            BrowserLog.Write("network", req.Method + " " + req.Uri);
+            BrowserLog.Write("network", req.Method + " " + req.Uri + " kind=" + req.ResourceKind +
+                (req.Referrer == null ? "" : " referrer=" + req.Referrer));
             var wr = (HttpWebRequest)WebRequest.Create(req.Uri);
             wr.Method = req.Method;
             wr.UserAgent = UserAgent;
@@ -306,7 +307,8 @@ namespace QWeb.Browsing
                         MediaType = ctype.Split(';')[0].Trim().ToLowerInvariant()
                     };
                     BrowserLog.Write("network", res.Status + " " + res.StatusText + " " + res.FinalUri +
-                        " bytes=" + res.Data.Length + " elapsedMs=" + elapsed.ElapsedMilliseconds);
+                        " contentType=" + ctype + " bytes=" + res.Data.Length + " elapsedMs=" + elapsed.ElapsedMilliseconds +
+                        (res.FinalUri != req.Uri ? " redirectedFrom=" + req.Uri : ""));
                     Match m = Regex.Match(ctype, @"charset\s*=\s*[""']?([\w\-]+)", RegexOptions.IgnoreCase);
                     if (m.Success) res.Charset = m.Groups[1].Value;
                     return res;
